@@ -800,8 +800,10 @@ function matchSourceOffset(match) {
   return (match.unitSource?.start ?? 0) + match.start;
 }
 function nearestFindMatch(matches, sourceOffset) {
-  if (matches.length === 0 || sourceOffset === undefined)
+  if (matches.length === 0)
     return { unit: 0, start: 0 };
+  if (sourceOffset === undefined)
+    return { unit: matches[0].unit, start: matches[0].start };
   let best = matches[0];
   let bestDistance = Infinity;
   for (const match of matches) {
@@ -1475,13 +1477,14 @@ function searchSwitcher(options) {
       return { results: [], truncated: false, notice: "No recent notes" };
     }
     const seen = new Set;
+    const discovered = new Set(options.files.map(pathKey));
     const results = [];
     for (const recent of options.recents) {
       const key = pathKey(recent);
       if (key === options.currentPath || seen.has(key))
         continue;
       seen.add(key);
-      if (options.files.length > 0 && !options.files.includes(key))
+      if (!discovered.has(key))
         continue;
       results.push({
         kind: "note",
@@ -2296,14 +2299,20 @@ function StandaloneViewer(props) {
   const initialRoot = initialMode === "stdin" ? undefined : path5.resolve(props.root ?? props.cwd);
   const initialNotePath = initialMode === "file" && props.notePath ? path5.isAbsolute(props.notePath) ? props.notePath : path5.resolve(initialRoot ?? props.cwd, props.notePath) : undefined;
   let initialContent = props.content ?? "";
-  let initialRawBytes = initialMode === "stdin" || initialNotePath ? Buffer.from(initialContent, "utf8") : undefined;
-  if (initialMode === "file" && initialNotePath && props.content === undefined) {
+  let initialRawBytes;
+  if (initialMode === "stdin") {
+    initialRawBytes = Buffer.from(initialContent, "utf8");
+  } else if (initialMode === "file" && initialNotePath) {
     try {
       const bytes = readFileSync(initialNotePath);
       initialRawBytes = bytes;
-      initialContent = new TextDecoder("utf-8").decode(bytes);
+      if (props.content === undefined)
+        initialContent = new TextDecoder("utf-8").decode(bytes);
     } catch {
-      initialContent = "";
+      if (props.content !== undefined)
+        initialRawBytes = Buffer.from(initialContent, "utf8");
+      else
+        initialContent = "";
     }
   }
   const initialDiscovery = initialRoot ? safeDiscover(initialRoot) : undefined;
@@ -2383,6 +2392,22 @@ function StandaloneViewer(props) {
   let unreadableToastShown = false;
   const fileStats = new Map;
   let zenSaved;
+  function seedFileStats(currentRoot, files) {
+    for (const file of files) {
+      try {
+        const stats = statSync2(path5.join(currentRoot, file));
+        fileStats.set(file, {
+          size: stats.size,
+          mtimeMs: stats.mtimeMs,
+          ctimeMs: stats.ctimeMs
+        });
+      } catch {
+        fileStats.delete(file);
+      }
+    }
+  }
+  if (initialRoot && initialDiscovery)
+    seedFileStats(initialRoot, initialDiscovery.files);
   function toast(message, duration = 2500) {
     if (toastTimer !== undefined)
       clearTimeout(toastTimer);
@@ -2770,17 +2795,16 @@ function StandaloneViewer(props) {
     if (options.clearFind)
       clearFindState();
     const currentRoot = root();
-    if (currentRoot) {
-      const relative = relativeInside(currentRoot, targetPath);
-      if (relative) {
-        setExpandedDirs((current) => {
-          const next = new Set(current);
-          for (const ancestor of expandAncestors(relative))
-            next.add(ancestor);
-          return next;
-        });
-        setTreeSelected(relative);
-      }
+    const relative = currentRoot ? relativeInside(currentRoot, targetPath) : undefined;
+    setExplicitRelative(relative);
+    if (relative) {
+      setExpandedDirs((current) => {
+        const next = new Set(current);
+        for (const ancestor of expandAncestors(relative))
+          next.add(ancestor);
+        return next;
+      });
+      setTreeSelected(relative);
     }
     pushRecent(targetPath);
     restoreOffset(options.offset ?? 0);
@@ -2921,17 +2945,16 @@ function StandaloneViewer(props) {
       setDeleted(false);
       clearFindState();
       const currentRoot = root();
-      if (currentRoot) {
-        const relative = relativeInside(currentRoot, target.notePath);
-        if (relative) {
-          setExpandedDirs((current) => {
-            const next = new Set(current);
-            for (const ancestor of expandAncestors(relative))
-              next.add(ancestor);
-            return next;
-          });
-          setTreeSelected(relative);
-        }
+      const relative = currentRoot ? relativeInside(currentRoot, target.notePath) : undefined;
+      setExplicitRelative(relative);
+      if (relative) {
+        setExpandedDirs((current) => {
+          const next = new Set(current);
+          for (const ancestor of expandAncestors(relative))
+            next.add(ancestor);
+          return next;
+        });
+        setTreeSelected(relative);
       }
       pushRecent(target.notePath);
       restoreOffset(target.sourceAnchor ?? 0);
@@ -3250,12 +3273,13 @@ function StandaloneViewer(props) {
       return;
     }
     const changedPaths = new Set(changed ?? []);
+    const currentIndex = folderIndex();
     for (const file of result.files) {
       const absolute = path5.join(currentRoot, file);
       try {
         const stats = statSync2(absolute);
         const previous = fileStats.get(file);
-        if (previous && (previous.size !== stats.size || previous.mtimeMs !== stats.mtimeMs || previous.ctimeMs !== stats.ctimeMs)) {
+        if (previous && (previous.size !== stats.size || previous.mtimeMs !== stats.mtimeMs || previous.ctimeMs !== stats.ctimeMs) || !previous && currentIndex?.root === currentRoot && currentIndex.has(file)) {
           changedPaths.add(file);
         }
         fileStats.set(file, {
@@ -3286,6 +3310,7 @@ function StandaloneViewer(props) {
     watcherRoot = undefined;
     rawBytes = undefined;
     const result = safeDiscover(nextRoot);
+    seedFileStats(nextRoot, result.files);
     setSourceMode("folder");
     setRoot(nextRoot);
     setNotePath(undefined);
