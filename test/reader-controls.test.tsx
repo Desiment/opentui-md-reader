@@ -106,6 +106,37 @@ describe("theme picker and settings", () => {
     await setup.dispose()
   })
 
+  test("auto theme resolves the mode returned by waitForThemeMode", async () => {
+    const root = tempDir()
+    const file = path.join(root, "x.md")
+    writeFileSync(file, "# Wait\n\nbody after wait\n")
+    const setup = await testRender(() => {
+      const renderer = useRenderer()
+      Object.defineProperty(renderer, "waitForThemeMode", {
+        configurable: true,
+        value: async () => "dark",
+      })
+      return (
+        <StandaloneViewer
+          renderer={renderer}
+          mode="file"
+          root={root}
+          notePath={file}
+          cwd={root}
+          config={{ theme: { name: "auto" } }}
+          onExit={() => {}}
+        />
+      )
+    }, { width: 100, height: 14 })
+    await setup.renderOnce()
+    await wait(10)
+    await setup.renderOnce()
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("theme:dark (auto)")
+    expect(bgOf(setup.captureSpans(), "body after wait")).toEqual([13, 17, 23, 255])
+    await setup.dispose()
+  })
+
   test("settings Theme row cycles the auto + manual preference list and status shows auto", async () => {
     const root = tempDir()
     const file = path.join(root, "x.md")

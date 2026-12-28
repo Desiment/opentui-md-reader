@@ -177,13 +177,13 @@ A valid user file named after a built-in merges over that preset; invalid files
 are ignored and the built-in remains.
 
 `config.theme.name` accepts `auto` or any registry name; unknown names fall
-back to `light`. In `auto` mode the effective theme is `light` when the
-renderer reports `light` or reports no/unknown mode, and `dark` otherwise. The
-viewer waits up to 1000 ms for the renderer's theme mode and subscribes to
-`theme_mode` updates so auto changes immediately, including while the theme
-picker is open. The concrete resolved theme is passed to `MarkdownRenderer`
-directly. The status line shows `theme:<effective>`, with `(auto)` appended for
-the auto preference.
+back to `light`. In `auto` mode the effective theme is `dark` only when the
+renderer reports exactly `dark`; reports of `light`, no mode (`null`), or any
+unknown mode resolve to `light`. The viewer waits up to 1000 ms for the
+renderer's theme mode and subscribes to `theme_mode` updates so auto changes
+immediately, including while the theme picker is open. The concrete resolved
+theme is passed to `MarkdownRenderer` directly. The status line shows
+`theme:<effective>`, with `(auto)` appended for the auto preference.
 
 `t` opens a scrollable theme picker for `Auto` plus all manual themes. It shows
 a live preview sample with heading, body, link, code, quote, and list colors

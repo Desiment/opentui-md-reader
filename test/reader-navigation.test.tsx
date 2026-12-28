@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { testRender, useRenderer } from "@opentui/solid"
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { StandaloneViewer, type StandaloneViewerProps } from "../src/viewer/app"
@@ -107,6 +107,31 @@ describe("folder browser and file mode", () => {
     expect(linkSetup.captureCharFrame()).toContain("link.md")
     // Discovery filters symlinks, so target.md appears only via explicit file links, not a scan of link.md.
     await linkSetup.dispose()
+  })
+
+  test("opening another note drops a previously pinned explicit hidden/non-Markdown file", async () => {
+    const root = tempDir()
+    writeFileSync(path.join(root, "note.md"), "# Note\n\nnormal note body\n")
+    const secret = path.join(root, "secret.txt")
+    writeFileSync(secret, "not markdown\n")
+    const setup = await renderViewer({
+      mode: "file", root, notePath: secret, content: "not markdown\n", config: {},
+    }, { width: 80, height: 14 })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("secret.txt")
+    setup.mockInput.pressKey("p", { ctrl: true })
+    await setup.renderOnce()
+    await setup.mockInput.typeText("note")
+    await setup.renderOnce()
+    setup.mockInput.pressEnter()
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    expect(frame).toContain("normal note body")
+    expect(frame).toContain("note.md")
+    expect(frame).not.toContain("secret.txt")
+    await setup.dispose()
   })
 
   test("below 60 columns the sidebar starts hidden and Tab opens a full-width drawer", async () => {
@@ -221,6 +246,59 @@ describe("quick switcher", () => {
       }
       await setup.dispose()
     }
+  })
+
+  test("switcher keeps the current note when a selected file has disappeared and follows selection previews", async () => {
+    const root = tempDir()
+    writeFileSync(path.join(root, "note-a.md"), "# Note A\n\nunique alpha preview\n")
+    const missing = path.join(root, "note-b.md")
+    writeFileSync(missing, "# Note B\n\nunique beta preview\n")
+    const setup = await renderViewer({
+      mode: "folder", root, config: {}, watchDebounceMs: 5000,
+    }, { width: 100, height: 16 })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    // Open note-a first.
+    setup.mockInput.pressKey("p", { ctrl: true })
+    await setup.renderOnce()
+    await setup.mockInput.typeText("note-a")
+    await setup.renderOnce()
+    setup.mockInput.pressEnter()
+    await setup.renderOnce()
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("unique alpha preview")
+    setup.mockInput.pressKey("p", { ctrl: true })
+    await setup.renderOnce()
+    await setup.mockInput.typeText("note-")
+    await setup.renderOnce()
+    await wait(40)
+    await setup.renderOnce()
+    // Preview follows the selected result across rapid selection changes.
+    expect(setup.captureCharFrame()).toContain("unique alpha preview")
+    setup.mockInput.pressArrow("down")
+    await setup.renderOnce()
+    await wait(40)
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("unique beta preview")
+    setup.mockInput.pressArrow("up")
+    await setup.renderOnce()
+    await wait(40)
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("unique alpha preview")
+    setup.mockInput.pressArrow("down")
+    await setup.renderOnce()
+    await wait(40)
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("unique beta preview")
+    // Delete the selected file before its watcher debounce fires, then open it.
+    unlinkSync(missing)
+    setup.mockInput.pressEnter()
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    expect(frame).toContain("File not found: note-b.md")
+    expect(frame).toContain("unique alpha preview")
+    await setup.dispose()
   })
 
   test("empty query lists recent notes newest first and clears on folder switch", async () => {

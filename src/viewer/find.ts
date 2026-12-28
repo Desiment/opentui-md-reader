@@ -56,7 +56,8 @@ export function matchSourceOffset(match: FindMatch | undefined): number | undefi
 }
 
 export function nearestFindMatch(matches: readonly FindMatch[], sourceOffset: number | undefined): FindMatchRef {
-  if (matches.length === 0 || sourceOffset === undefined) return { unit: 0, start: 0 }
+  if (matches.length === 0) return { unit: 0, start: 0 }
+  if (sourceOffset === undefined) return { unit: matches[0]!.unit, start: matches[0]!.start }
   let best = matches[0]!
   let bestDistance = Infinity
   for (const match of matches) {

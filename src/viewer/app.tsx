@@ -193,18 +193,20 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
     : undefined
 
   let initialContent = props.content ?? ""
-  let initialRawBytes: Buffer | undefined = initialMode === "stdin" || initialNotePath
-    ? Buffer.from(initialContent, "utf8")
-    : undefined
-  if (initialMode === "file" && initialNotePath && props.content === undefined) {
+  let initialRawBytes: Buffer | undefined
+  if (initialMode === "stdin") {
+    initialRawBytes = Buffer.from(initialContent, "utf8")
+  } else if (initialMode === "file" && initialNotePath) {
     try {
+      // Always capture the exact bytes of the open file, even when the CLI
+      // already supplied decoded display text, so unchanged rewrites compare
+      // equal despite BOMs or invalid UTF-8.
       const bytes = readFileSync(initialNotePath)
       initialRawBytes = bytes
-      initialContent = new TextDecoder("utf-8").decode(bytes)
+      if (props.content === undefined) initialContent = new TextDecoder("utf-8").decode(bytes)
     } catch {
-      // The initial note may already be missing; the viewer will show it as
-      // empty until an event retries.
-      initialContent = ""
+      if (props.content !== undefined) initialRawBytes = Buffer.from(initialContent, "utf8")
+      else initialContent = ""
     }
   }
 
@@ -291,6 +293,19 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
     readonly tab: "files" | "outline"
     readonly focus: FocusArea
   } | undefined
+
+  function seedFileStats(currentRoot: string, files: readonly string[]): void {
+    for (const file of files) {
+      try {
+        const stats = statSync(path.join(currentRoot, file))
+        fileStats.set(file, { size: stats.size, mtimeMs: stats.mtimeMs, ctimeMs: stats.ctimeMs })
+      } catch {
+        fileStats.delete(file)
+      }
+    }
+  }
+
+  if (initialRoot && initialDiscovery) seedFileStats(initialRoot, initialDiscovery.files)
 
   function toast(message: string, duration = 2500): void {
     if (toastTimer !== undefined) clearTimeout(toastTimer)
@@ -661,16 +676,15 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
     setDeleted(false)
     if (options.clearFind) clearFindState()
     const currentRoot = root()
-    if (currentRoot) {
-      const relative = relativeInside(currentRoot, targetPath)
-      if (relative) {
-        setExpandedDirs((current) => {
-          const next = new Set(current)
-          for (const ancestor of expandAncestors(relative)) next.add(ancestor)
-          return next
-        })
-        setTreeSelected(relative)
-      }
+    const relative = currentRoot ? relativeInside(currentRoot, targetPath) : undefined
+    setExplicitRelative(relative)
+    if (relative) {
+      setExpandedDirs((current) => {
+        const next = new Set(current)
+        for (const ancestor of expandAncestors(relative)) next.add(ancestor)
+        return next
+      })
+      setTreeSelected(relative)
     }
     pushRecent(targetPath)
     restoreOffset(options.offset ?? 0)
@@ -799,16 +813,15 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
       setDeleted(false)
       clearFindState()
       const currentRoot = root()
-      if (currentRoot) {
-        const relative = relativeInside(currentRoot, target.notePath)
-        if (relative) {
-          setExpandedDirs((current) => {
-            const next = new Set(current)
-            for (const ancestor of expandAncestors(relative)) next.add(ancestor)
-            return next
-          })
-          setTreeSelected(relative)
-        }
+      const relative = currentRoot ? relativeInside(currentRoot, target.notePath) : undefined
+      setExplicitRelative(relative)
+      if (relative) {
+        setExpandedDirs((current) => {
+          const next = new Set(current)
+          for (const ancestor of expandAncestors(relative)) next.add(ancestor)
+          return next
+        })
+        setTreeSelected(relative)
       }
       pushRecent(target.notePath)
       restoreOffset(target.sourceAnchor ?? 0)
@@ -1117,12 +1130,16 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
       return
     }
     const changedPaths = new Set(changed ?? [])
+    const currentIndex = folderIndex()
     for (const file of result.files) {
       const absolute = path.join(currentRoot, file)
       try {
         const stats = statSync(absolute)
         const previous = fileStats.get(file)
-        if (previous && (previous.size !== stats.size || previous.mtimeMs !== stats.mtimeMs || previous.ctimeMs !== stats.ctimeMs)) {
+        if (
+          (previous && (previous.size !== stats.size || previous.mtimeMs !== stats.mtimeMs || previous.ctimeMs !== stats.ctimeMs)) ||
+          (!previous && currentIndex?.root === currentRoot && currentIndex.has(file))
+        ) {
           changedPaths.add(file)
         }
         fileStats.set(file, { size: stats.size, mtimeMs: stats.mtimeMs, ctimeMs: stats.ctimeMs })
@@ -1149,6 +1166,7 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
     watcherRoot = undefined
     rawBytes = undefined
     const result = safeDiscover(nextRoot)
+    seedFileStats(nextRoot, result.files)
     setSourceMode("folder")
     setRoot(nextRoot)
     setNotePath(undefined)

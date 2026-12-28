@@ -39,6 +39,20 @@ describe("quick switcher search", () => {
     expect(result.results.every((entry) => entry.kind === "note" && entry.offset === 0)).toBe(true)
   })
 
+  test("empty query never lists deleted notes, even when the folder currently has zero files", () => {
+    const result = searchSwitcher({
+      query: "", files: [], currentPath: null,
+      recents: ["deleted.md"], index: () => undefined,
+    })
+    expect(result.results).toEqual([])
+    expect(result.notice).toBe("No recent notes")
+    const filtered = searchSwitcher({
+      query: "", files: ["other.md"], currentPath: null,
+      recents: ["deleted.md", "other.md"], index: () => undefined,
+    })
+    expect(filtered.results.map((entry) => entry.path)).toEqual(["other.md"])
+  })
+
   test("groups note, heading and line hits in order with literal case-insensitive matching", () => {
     const result = searchSwitcher({
       query: "NEEDLE", files, currentPath: null, recents: [],

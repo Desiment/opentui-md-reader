@@ -70,6 +70,98 @@ describe("live reload and filesystem sync", () => {
     await setup.dispose()
   })
 
+
+  test("first external edit to a non-open file refreshes its switcher index", async () => {
+    const root = tempDir()
+    writeFileSync(path.join(root, "alpha.md"), "# Alpha\n\nalpha body\n")
+    const other = path.join(root, "other.md")
+    writeFileSync(other, "# Obsolete Unique Heading\n\nold other body\n")
+    const setup = await renderViewer({
+      mode: "folder", root, config: {}, watchDebounceMs: 20,
+    }, { width: 90, height: 16 })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    await wait(150)
+    await setup.renderOnce()
+    setup.mockInput.pressKey("p", { ctrl: true })
+    await setup.renderOnce()
+    await setup.mockInput.typeText("obsolete")
+    await wait(50)
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("heading: Obsolete Unique Heading")
+    setup.mockInput.pressEscape()
+    await wait(100)
+    await setup.renderOnce()
+    // First edit to a file that is not open: the index must be invalidated.
+    writeFileSync(other, "# Fresh Unique Heading\n\nnew other body with more text\n")
+    await settle(setup, 250)
+    setup.mockInput.pressKey("p", { ctrl: true })
+    await setup.renderOnce()
+    await setup.mockInput.typeText("obsolete")
+    await wait(50)
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).not.toContain("Obsolete Unique Heading")
+    setup.mockInput.pressEscape()
+    await wait(100)
+    await setup.renderOnce()
+    setup.mockInput.pressKey("p", { ctrl: true })
+    await setup.renderOnce()
+    await setup.mockInput.typeText("fresh unique")
+    await wait(50)
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("heading: Fresh Unique Heading")
+    await setup.dispose()
+  })
+
+  test("a BOM file with unchanged bytes does not report a reload", async () => {
+    const root = tempDir()
+    const file = path.join(root, "bom.md")
+    const bytes = Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      Buffer.from("# Bom\n\nbom body\n", "utf8"),
+    ])
+    writeFileSync(file, bytes)
+    const decoded = new TextDecoder("utf-8").decode(bytes)
+    const setup = await renderViewer({
+      mode: "file", root, notePath: file, content: decoded, config: {},
+      watchDebounceMs: 20,
+    })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("bom body")
+    writeFileSync(file, bytes)
+    await settle(setup, 250)
+    const frame = setup.captureCharFrame()
+    expect(frame).not.toContain("Reloaded")
+    expect(frame).toContain("bom body")
+    await setup.dispose()
+  })
+
+  test("find reload recovers from zero matches to the first new match", async () => {
+    const root = tempDir()
+    const file = path.join(root, "find-reload.md")
+    writeFileSync(file, "# Start\n\nnothing here\n")
+    const setup = await renderViewer({
+      mode: "file", root, notePath: file, content: undefined, config: {},
+      watchDebounceMs: 20,
+    })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    setup.mockInput.pressKey("/")
+    await setup.renderOnce()
+    await setup.mockInput.typeText("target")
+    await setup.renderOnce()
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("Find: target")
+    expect(setup.captureCharFrame()).toContain("0/0")
+    writeFileSync(file, "# Start\n\ntarget one\n\ntarget two\n")
+    await settle(setup, 250)
+    const frame = setup.captureCharFrame()
+    expect(frame).toContain("Find: target")
+    expect(frame).toContain("1/2")
+    await setup.dispose()
+  })
+
   test("unchanged raw bytes produce no reload toast or content swap", async () => {
     const root = tempDir()
     const file = path.join(root, "same.md")

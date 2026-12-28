@@ -72,12 +72,13 @@ export function searchSwitcher(options: SwitcherSearchOptions): SwitcherSearchRe
       return { results: [], truncated: false, notice: "No recent notes" }
     }
     const seen = new Set<string>()
+    const discovered = new Set(options.files.map(pathKey))
     const results: SwitcherResult[] = []
     for (const recent of options.recents) {
       const key = pathKey(recent)
       if (key === options.currentPath || seen.has(key)) continue
       seen.add(key)
-      if (options.files.length > 0 && !options.files.includes(key)) continue
+      if (!discovered.has(key)) continue
       results.push({
         kind: "note",
         path: key,
