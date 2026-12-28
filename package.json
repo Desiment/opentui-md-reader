@@ -1,0 +1,36 @@
+{
+  "name": "opentui-markdown-reader",
+  "version": "0.1.0",
+  "description": "Terminal Markdown viewer and otmd CLI built on opentui-markdown-render",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "otmd": "bin/otmd.ts"
+  },
+  "files": [
+    "bin",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build:cli": "bun run scripts/build-cli.ts",
+    "typecheck": "tsgo --noEmit",
+    "test": "bun test --preload @opentui/solid/preload --timeout 30000",
+    "verify": "bun run build:cli && bun run typecheck && bun run test",
+    "prepack": "bun run build:cli"
+  },
+  "dependencies": {
+    "@opentui/core": "0.8.2",
+    "@opentui/solid": "0.8.2",
+    "opentui-markdown-render": "^0.2.14",
+    "solid-js": "1.9.18"
+  },
+  "devDependencies": {
+    "@tsconfig/bun": "1.0.9",
+    "@types/bun": "1.4.0",
+    "@typescript/native-preview": "7.0.0-dev.20251207.1"
+  },
+  "engines": {
+    "bun": ">=1.4.0"
+  }
+}
