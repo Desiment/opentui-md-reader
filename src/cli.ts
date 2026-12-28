@@ -8,9 +8,11 @@ export type CliCommand =
       readonly discoverConfig: boolean
     }
 
-export const cliUsage = `Usage: otmd [options] [file]
+export const cliUsage = `Usage: otmd [options] [path | -]
 
-Render a Markdown file in the terminal. Use - to read Markdown from stdin.
+Open a Markdown note, browse a folder of notes, or read Markdown from stdin.
+With no path, otmd opens the current directory when stdin is a terminal and
+reads stdin otherwise. Use - to read Markdown from stdin explicitly.
 
 Options:
   -c, --config <path>  Load a specific JSON/JSONC config file
@@ -19,7 +21,17 @@ Options:
   -v, --version        Show the package version
 
 Viewer keys:
+  1/2                   Switch sidebar tabs (Files / Outline)
+  Tab                   Focus sidebar or return to document
   c                     Open or close runtime configuration
+  o                     Open another folder
+  t                     Theme picker with live preview
+  z                     Zen mode
+  Ctrl+P                Quick switcher
+  /                     Find in document (n/N next/previous)
+  [ / ]                 Jump to previous/next heading
+  H / L                 History back / forward
+  f                     Link picker
   q                     Ask to quit
   Ctrl+C                Quit immediately
 `
