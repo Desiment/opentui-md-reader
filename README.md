@@ -1,7 +1,7 @@
 # OpenTUI Markdown Reader
 
 `opentui-markdown-reader` is the standalone terminal Markdown viewer and `otmd`
-CLI built on [`opentui-markdown-render`](../opentui-md-render). The renderer
+CLI built on [`opentui-markdown-render`](https://github.com/Desiment/opentui-markdown-render). The renderer
 package owns Markdown parsing, layout, themes, and terminal rendering; this
 package owns the viewer shell, runtime settings panel, clipboard selection
 copying, and command-line entrypoint.

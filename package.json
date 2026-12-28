@@ -8,7 +8,8 @@
     "otmd": "bin/otmd.ts"
   },
   "files": [
-    "bin",
+    "bin/otmd.ts",
+    "bin/otmd-main.js",
     "README.md",
     "LICENSE"
   ],

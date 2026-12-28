@@ -44,8 +44,8 @@ describe("otmd CLI arguments", () => {
     expect(cliUsage).toContain("Open or close runtime configuration")
   })
 
-  test("ships only the CLI build and its docs", () => {
-    expect(manifest.files).toEqual(["bin", "README.md", "LICENSE"])
+  test("ships only the CLI entrypoint, compiled bundle, and docs", () => {
+    expect(manifest.files).toEqual(["bin/otmd.ts", "bin/otmd-main.js", "README.md", "LICENSE"])
   })
 
   test("renders a file with automatic config discovery", () => {
