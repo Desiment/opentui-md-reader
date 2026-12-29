@@ -17,9 +17,7 @@ npm install -g opentui-markdown-reader
 ```
 
 **Dependency note:** find highlighting and `findDocumentText` require
-`opentui-markdown-render` 0.4.0 or newer. The package metadata keeps the
-`^0.3.0` dependency until 0.4.0 is published; local development can temporarily
-point at the sibling `../opentui-md-render` checkout.
+`opentui-markdown-render` 0.4.0 or newer; the package depends on `^0.4.0`.
 
 ## Usage
 
