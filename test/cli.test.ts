@@ -54,6 +54,33 @@ describe("otmd CLI arguments", () => {
       file: "README.md",
       discoverConfig: true,
     })
+    expect(parseCliArgs(["notes-folder"])).toMatchObject({ kind: "run", file: "notes-folder", discoverConfig: true })
+    expect(parseCliArgs([])).toMatchObject({ kind: "run", discoverConfig: true })
+    expect(parseCliArgs(["--", "-odd-name.md"])).toMatchObject({ kind: "run", file: "-odd-name.md" })
+  })
+
+  test("reports missing/unreadable/unknown/multiple argument errors with exit code 2", async () => {
+    const run = async (args: string[]) => {
+      const child = Bun.spawn([process.execPath, bin, ...args], {
+        cwd: tmpdir(), stdout: "pipe", stderr: "pipe",
+      })
+      const [exitCode, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stderr).text(),
+      ])
+      return { exitCode, stderr }
+    }
+    for (const args of [
+      ["--unknown"],
+      ["missing-file.md"],
+      ["a.md", "b.md"],
+    ]) {
+      const result = await run(args)
+      expect(result.exitCode).toBe(2)
+      expect(result.stderr).toContain("otmd:")
+    }
+    const help = await run(["--help"])
+    expect(help.exitCode).toBe(0)
   })
 
   test("supports stdin and an explicit config", () => {

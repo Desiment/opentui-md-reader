@@ -3,6 +3,7 @@ import { render } from "@opentui/solid"
 import path from "node:path"
 import { loadRendererConfig } from "opentui-markdown-render"
 import { cliUsage, parseCliArgs } from "../src/cli"
+import { resolveInvocation, type ResolvedInvocation } from "../src/invocation"
 import { StandaloneViewer } from "../src/viewer/app"
 
 const manifest = await Bun.file(new URL("../package.json", import.meta.url)).json() as { version: string }
@@ -29,14 +30,18 @@ if (command.kind === "version") {
   process.exit(0)
 }
 
-const file = command.file
-const filePath = file && file !== "-" ? path.resolve(file) : undefined
-const content = file === "-"
-  ? await new Response(Bun.stdin).text()
-  : filePath
-    ? await readFile(filePath)
-    : fail("a Markdown file is required (use - to read stdin)")
-const assetBase = filePath ? path.dirname(filePath) : process.cwd()
+let resolved: ResolvedInvocation
+try {
+  resolved = await resolveInvocation({
+    argument: command.file,
+    cwd: process.cwd(),
+    isTTY: Boolean(process.stdin.isTTY),
+    readStdin: () => new Response(Bun.stdin).text(),
+  })
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error))
+}
+
 const config = loadRendererConfig(command.configPath, process.cwd(), { discover: command.discoverConfig })
 const renderer = await createCliRenderer({})
 const onExit = () => {
@@ -44,24 +49,37 @@ const onExit = () => {
   process.exit(0)
 }
 
-await render(() => (
-  <StandaloneViewer
-    renderer={renderer}
-    content={content}
-    title={filePath ? path.basename(filePath) : "stdin"}
-    assetBase={assetBase}
-    cwd={process.cwd()}
-    config={config}
-    onExit={onExit}
-  />
-), renderer)
+const props = resolved.mode === "stdin"
+  ? {
+      renderer,
+      mode: "stdin" as const,
+      content: resolved.content,
+      title: "stdin",
+      assetBase: resolved.cwd,
+      cwd: resolved.cwd,
+      config,
+      onExit,
+    }
+  : resolved.mode === "folder"
+    ? {
+        renderer,
+        mode: "folder" as const,
+        root: resolved.root,
+        cwd: process.cwd(),
+        config,
+        onExit,
+      }
+    : {
+        renderer,
+        mode: "file" as const,
+        root: resolved.root,
+        notePath: resolved.notePath,
+        content: resolved.content,
+        title: path.basename(resolved.notePath),
+        assetBase: resolved.root,
+        cwd: process.cwd(),
+        config,
+        onExit,
+      }
 
-async function readFile(filePath: string) {
-  const file = Bun.file(filePath)
-  if (!(await file.exists())) fail(`file not found: ${filePath}`)
-  try {
-    return await file.text()
-  } catch (error) {
-    fail(`unable to read ${filePath}: ${error instanceof Error ? error.message : String(error)}`)
-  }
-}
+await render(() => <StandaloneViewer {...props} />, renderer)

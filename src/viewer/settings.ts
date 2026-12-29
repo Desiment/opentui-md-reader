@@ -32,6 +32,7 @@ export function settingRows(settings: ViewerSettings): { key: SettingKey; label:
 
 function cycle<T>(options: readonly T[], value: T, direction: number): T {
   const index = options.indexOf(value)
+  if (index === -1) return direction >= 0 ? options[0]! : options[options.length - 1]!
   return options[(index + direction + options.length) % options.length]!
 }
 
@@ -39,7 +40,12 @@ function step(value: number, direction: number, min: number, max: number): numbe
   return Math.min(max, Math.max(min, value + direction))
 }
 
-export function changeSetting(settings: ViewerSettings, key: SettingKey, direction: number, themes: readonly string[] = ["light"]): ViewerSettings {
+export function changeSetting(
+  settings: ViewerSettings,
+  key: SettingKey,
+  direction: number,
+  themes: readonly string[] = ["light"],
+): ViewerSettings {
   const { frame, tables } = settings
   switch (key) {
     case "mode":
@@ -51,7 +57,7 @@ export function changeSetting(settings: ViewerSettings, key: SettingKey, directi
     case "frameStyle":
       return { ...settings, frame: { ...frame, style: cycle(["box", "ascii", "rounded", "heavy", "double"] as const, frame.style ?? "box", direction) } }
     case "frameAlign":
-      return { ...settings, frame: { ...frame, align: cycle(["left", "center", "right"] as const, frame.align ?? "left", direction) } }
+      return { ...settings, frame: { ...settings.frame, align: cycle(["left", "center", "right"] as const, frame.align ?? "left", direction) } }
     case "frameWidth":
       return { ...settings, frame: { ...frame, width: step(frame.width ?? 100, direction * 5, 20, 200) } }
     case "framePadding":
