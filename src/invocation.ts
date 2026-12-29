@@ -7,7 +7,7 @@ export type ResolvedInvocation =
   | { readonly mode: "file"; readonly root: string; readonly notePath: string; readonly content: string }
   | { readonly mode: "stdin"; readonly content: string; readonly cwd: string }
 
-export type InvocationOptions = {
+type InvocationOptions = {
   // The path argument, or undefined for a bare invocation. "-" means stdin.
   readonly argument: string | undefined
   // Working directory used for relative arguments and bare invocations.

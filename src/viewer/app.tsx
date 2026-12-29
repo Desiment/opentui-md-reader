@@ -236,9 +236,9 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
   })
   const [expandedDirs, setExpandedDirs] = createSignal<Set<string>>(initialExpanded)
   const [treeSelected, setTreeSelected] = createSignal<string | undefined>(initialExplicit)
-  // `sidebarVisible` is the persisted docked-sidebar state; `drawerOpen` is the
-  // transient full-width overlay used below NARROW_SIDEBAR_COLUMNS.
-  const [sidebarVisible, setSidebarVisible] = createSignal(cols() >= NARROW_SIDEBAR_COLUMNS)
+  // At or above NARROW_SIDEBAR_COLUMNS the sidebar is always docked next to
+  // the document. Below it the sidebar is a transient full-width drawer that
+  // is closed by default and opened with Tab.
   const [drawerOpen, setDrawerOpen] = createSignal(false)
   const [sidebarFocus, setSidebarFocus] = createSignal<FocusArea>(
     initialMode === "folder" && cols() >= NARROW_SIDEBAR_COLUMNS ? "sidebar" : "doc",
@@ -298,7 +298,6 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
   let unreadableToastShown = false
   const fileStats = new Map<string, { size: number; mtimeMs: number; ctimeMs: number }>()
   let zenSaved: {
-    readonly visible: boolean
     readonly drawer: boolean
     readonly tab: "files" | "outline"
     readonly focus: FocusArea
@@ -418,15 +417,13 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
       const narrow = w < NARROW_SIDEBAR_COLUMNS
       const wasNarrow = cols() < NARROW_SIDEBAR_COLUMNS
       setCols(w)
-      if (narrow && !wasNarrow) {
-        // Shrinking below the docked-sidebar width must never leave the
-        // full-width drawer covering the document.
+      if (narrow !== wasNarrow) {
+        // Crossing the threshold swaps the docked sidebar for the drawer and
+        // back. The drawer never survives the transition, and a wide terminal
+        // always shows the docked sidebar again.
         setDrawerOpen(false)
-        setSidebarFocus("doc")
-      } else if (!narrow && wasNarrow) {
-        // Growing back restores the docked sidebar the user had open.
-        if (drawerOpen()) setSidebarVisible(true)
-        setDrawerOpen(false)
+        // A narrow terminal shows the document, never a drawer over it.
+        if (narrow) setSidebarFocus("doc")
       }
     }
     if (h > 0) setRows(h)
@@ -540,8 +537,9 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
 
   function focusSidebar(): void {
     if (zen()) return
+    // A wide terminal always shows the docked sidebar; a narrow one opens the
+    // transient drawer.
     if (cols() < NARROW_SIDEBAR_COLUMNS) setDrawerOpen(true)
-    else setSidebarVisible(true)
     setSidebarFocus("sidebar")
   }
 
@@ -1220,7 +1218,6 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
     setPathPromptOpen(false)
     setPathInput("")
     setPathError(undefined)
-    setSidebarVisible(cols() >= NARROW_SIDEBAR_COLUMNS)
     setDrawerOpen(false)
     setSidebarFocus("doc")
     attachIndex(nextRoot, indexFilesForTree(result.tree))
@@ -1387,7 +1384,6 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
   // ----- Zen -----------------------------------------------------------------
   function enterZen(): void {
     zenSaved = {
-      visible: sidebarVisible(),
       drawer: drawerOpen(),
       tab: sidebarTab(),
       focus: sidebarFocus(),
@@ -1403,10 +1399,16 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
     const anchor = readingAnchor()
     setZen(false)
     if (zenSaved) {
-      setSidebarVisible(zenSaved.visible)
-      setDrawerOpen(zenSaved.drawer)
+      // A wide terminal always shows the docked sidebar; a narrow one shows
+      // the drawer only when it was open before zen. The drawer state is
+      // reconciled with the current width so a resize during zen cannot leave
+      // a stale drawer behind.
+      const wide = cols() >= NARROW_SIDEBAR_COLUMNS
+      setDrawerOpen(wide ? false : zenSaved.drawer)
       setSidebarTab(zenSaved.tab)
-      setSidebarFocus(zenSaved.visible || zenSaved.drawer ? zenSaved.focus : "doc")
+      // The focus must never point at a sidebar that is not rendered.
+      const sidebarShown = wide || drawerOpen()
+      setSidebarFocus(sidebarShown ? zenSaved.focus : "doc")
     } else {
       setSidebarFocus("doc")
     }
@@ -1819,7 +1821,7 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
     <box width="100%" height="100%" flexDirection="column" backgroundColor={theme().background.base}>
       <box position="relative" flexGrow={1} flexDirection="column">
         <box flexGrow={1} flexDirection="row">
-          <Show when={!zen() && cols() >= NARROW_SIDEBAR_COLUMNS && sidebarVisible()}>
+          <Show when={!zen() && cols() >= NARROW_SIDEBAR_COLUMNS}>
             <SidePanel
               theme={theme()}
               width={sidebarWidth()}

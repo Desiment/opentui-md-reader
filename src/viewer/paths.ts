@@ -1,6 +1,6 @@
 import path from "node:path"
 
-export type PathInputOptions = {
+type PathInputOptions = {
   // Base for relative paths: the current folder root, or the cwd without one.
   readonly base: string
   // Home directory used for `~` and `~/` expansion.

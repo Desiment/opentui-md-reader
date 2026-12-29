@@ -4,8 +4,8 @@
 // shown only as an explicit full-width drawer.
 export const NARROW_SIDEBAR_COLUMNS = 60
 
-export const SIDEBAR_WIDTH_MIN = 20
-export const SIDEBAR_WIDTH_MAX = 36
+const SIDEBAR_WIDTH_MIN = 20
+const SIDEBAR_WIDTH_MAX = 36
 
 // The docked sidebar width is clamp(20, floor(cols * 0.28), 36) columns.
 export function sidebarWidthFor(cols: number): number {

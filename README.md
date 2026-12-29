@@ -100,15 +100,19 @@ Markdown files are skipped and counted in one aggregate toast
 sidebar while the document pane names the folder and key hints.
 
 The panel has only Files and Outline tabs. Its width clamps to
-`clamp(20, floor(cols * 0.28), 36)`. Below 60 columns it starts hidden; `Tab`
-opens it full-width and focused, and `Tab`/`Esc` returns to the document.
+`clamp(20, floor(cols * 0.28), 36)`. At 60 columns or wider the sidebar is
+always docked next to the document. Below 60 columns there is no docked
+sidebar: the panel becomes a transient full-width drawer that is closed by
+default, `Tab` opens it focused, and `Tab`/`Esc` returns to the document.
 Shrinking the terminal below 60 columns closes the drawer and returns focus to
 the document, so the document never stays covered; growing the window back
-restores the docked sidebar. The tree shows root children, collapses other
-directories in folder mode, expands ancestors in file mode, highlights the open
-file, and selects/expands a note's ancestors whenever a note is opened from
-anywhere. `Right`/`Left` act on the selected row and, when nothing is selected,
-on the first visible row.
+restores the docked sidebar. The rule depends on the current width only, so a
+session that starts narrow shows the docked sidebar as soon as the window is
+wide enough. The tree shows root children, collapses other directories in
+folder mode, expands ancestors in file mode, highlights the open file, and
+selects/expands a note's ancestors whenever a note is opened from anywhere.
+`Right`/`Left` act on the selected row and, when nothing is selected, on the
+first visible row.
 
 The Outline tab lists only top-level Markdown heading blocks (headings inside
 quotes/lists are not entries), with plain-text labels flattened from inline
@@ -194,19 +198,22 @@ for this runtime session only; Esc restores the previous choice.
 
 ## Zen mode
 
-`z` toggles zen mode. Entering captures the reading anchor, saves sidebar
-visibility, active tab, and focus, then renders without the sidebar, status
-line, or frame borders without modifying settings or config. The document is a
-centered column whose outer width (including the existing 1-column left/right
-padding) is `columnWidth = min(80, max(1, cols - 4))`, placed at
+`z` toggles zen mode. Entering captures the reading anchor, saves the drawer
+state, active tab, and focus, then renders without the sidebar, status line, or
+frame borders without modifying settings or config. The document is a centered
+column whose outer width (including the existing 1-column left/right padding)
+is `columnWidth = min(80, max(1, cols - 4))`, placed at
 `leftGutter = floor((cols - columnWidth) / 2)`, leaving at least two gutter
 columns when the terminal allows.
 
 Scrolling and navigation keys continue to work. Exiting captures the current
-anchor, restores saved sidebar state (focusing the document if the sidebar was
-hidden), restores status/frame rendering, and restores the captured anchor
-after layout. Overlays, toasts, and the deleted-on-disk banner stay visible in
-zen mode.
+anchor, restores the saved tab, and restores the sidebar for the current width:
+a terminal at 60 columns or wider shows the docked sidebar, a narrower one
+shows the drawer only when it was open before zen. The focus is restored only
+when a sidebar is actually visible, otherwise the document is focused.
+Restoring status/frame rendering, and restoring the captured anchor after
+layout, follow. Overlays, toasts, and the deleted-on-disk banner stay visible
+in zen mode.
 
 ## Find in document
 
