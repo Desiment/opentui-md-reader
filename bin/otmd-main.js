@@ -3,8 +3,7 @@
 import { createComponent as _$createComponent7 } from "@opentui/solid";
 import { createCliRenderer } from "@opentui/core";
 import { render } from "@opentui/solid";
-import { readFileSync as readFileSync2, realpathSync as realpathSync2, statSync as statSync3 } from "fs";
-import path6 from "path";
+import path8 from "path";
 import { loadRendererConfig } from "opentui-markdown-render";
 
 // src/cli.ts
@@ -84,12 +83,20 @@ function parseCliArgs(args) {
   return { kind: "run", file, configPath, discoverConfig };
 }
 
+// src/invocation.ts
+import { readFileSync, realpathSync, statSync } from "fs";
+import path2 from "path";
+
 // src/files/discovery.ts
 import { accessSync, constants, lstatSync, readdirSync } from "fs";
 import path from "path";
 var MAX_DISCOVERY_DEPTH = 16;
 var MAX_ENTRIES_PER_DIRECTORY = 2000;
 var MAX_DISCOVERY_FILES = 5000;
+var TRUNCATED_NOTICE = "Folder listing truncated";
+function unreadableNotice(count) {
+  return `Skipped ${count} unreadable items`;
+}
 function isMarkdownName(name) {
   return /\.(md|markdown)$/i.test(name);
 }
@@ -230,6 +237,53 @@ function isReadableDirectory(directory) {
   }
 }
 
+// src/invocation.ts
+async function resolveInvocation(options) {
+  const { argument, cwd, isTTY, readStdin } = options;
+  if (argument === "-" || argument === undefined && !isTTY) {
+    return { mode: "stdin", content: await readStdin(), cwd };
+  }
+  if (argument === undefined) {
+    return { mode: "folder", root: canonicalRoot(cwd) };
+  }
+  const filePath = path2.resolve(cwd, argument);
+  let stats;
+  try {
+    stats = statSync(filePath);
+  } catch {
+    throw new Error(`file not found: ${filePath}`);
+  }
+  if (stats.isDirectory()) {
+    return { mode: "folder", root: canonicalRoot(filePath) };
+  }
+  if (!stats.isFile())
+    throw new Error(`not a readable file or directory: ${filePath}`);
+  const content = readExplicitFile(filePath);
+  const root = realpathSync(path2.dirname(filePath));
+  const notePath = path2.join(root, path2.basename(filePath));
+  return { mode: "file", root, notePath, content };
+}
+function canonicalRoot(directory) {
+  let root;
+  try {
+    root = realpathSync(directory);
+  } catch {
+    throw new Error(`unable to open directory: ${directory}`);
+  }
+  if (!isReadableDirectory(root))
+    throw new Error(`unable to open directory: ${directory}`);
+  return root;
+}
+function readExplicitFile(filePath) {
+  let bytes;
+  try {
+    bytes = readFileSync(filePath);
+  } catch (error) {
+    throw new Error(`unable to read ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return new TextDecoder("utf-8").decode(bytes);
+}
+
 // src/viewer/app.tsx
 import { memo as _$memo3 } from "@opentui/solid";
 import { effect as _$effect7 } from "@opentui/solid";
@@ -242,10 +296,10 @@ import { use as _$use } from "@opentui/solid";
 import { createElement as _$createElement7 } from "@opentui/solid";
 import { CliRenderEvents } from "@opentui/core";
 import { createEffect, createMemo, createSignal, For as For5, onCleanup, Show as Show6 } from "solid-js";
-import { readFileSync, realpathSync, statSync as statSync2 } from "fs";
+import { readFileSync as readFileSync2, realpathSync as realpathSync2, statSync as statSync3 } from "fs";
 import { readFile } from "fs/promises";
 import os2 from "os";
-import path5 from "path";
+import path7 from "path";
 import { MarkdownRenderer, parseDocument as parseDocument2, StatusLine, useCanvasGraphics } from "opentui-markdown-render";
 
 // src/viewer/clipboard.ts
@@ -357,9 +411,9 @@ function changeSetting(settings, key, direction, themes = ["light"]) {
 }
 
 // src/viewer/themes.ts
-import { existsSync, readdirSync as readdirSync2, statSync } from "fs";
+import { existsSync, readdirSync as readdirSync2, statSync as statSync2 } from "fs";
 import os from "os";
-import path2 from "path";
+import path3 from "path";
 import {
   defaultTheme,
   loadTheme,
@@ -370,8 +424,8 @@ var builtInThemeNames = ["light", "dark", "solarized-light", "solarized-dark"];
 var AUTO_THEME = "auto";
 function userThemeDirectory(environment) {
   const configured = environment.XDG_CONFIG_HOME;
-  const configHome = configured && path2.isAbsolute(configured) ? configured : path2.join(environment.HOME || os.homedir(), ".config");
-  return path2.join(configHome, "otmd", "themes");
+  const configHome = configured && path3.isAbsolute(configured) ? configured : path3.join(environment.HOME || os.homedir(), ".config");
+  return path3.join(configHome, "otmd", "themes");
 }
 function userThemeFiles(environment) {
   const directory = userThemeDirectory(environment);
@@ -392,7 +446,7 @@ function userThemeFiles(environment) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name))
       continue;
     try {
-      if (statSync(path2.join(directory, file)).isFile())
+      if (statSync2(path3.join(directory, file)).isFile())
         found.push({ name, file });
     } catch {}
   }
@@ -930,9 +984,29 @@ function isUpperKey(key, letter) {
   return key.name.toLowerCase() === lower;
 }
 
+// src/viewer/paths.ts
+import path4 from "path";
+function resolvePathInput(raw, options) {
+  const { base, home } = options;
+  let expanded = raw;
+  if (expanded === "~")
+    expanded = home;
+  else if (expanded.startsWith("~/"))
+    expanded = path4.join(home, expanded.slice(2));
+  return path4.isAbsolute(expanded) ? path4.resolve(expanded) : path4.resolve(base, expanded);
+}
+
+// src/viewer/sidebar.ts
+var NARROW_SIDEBAR_COLUMNS = 60;
+var SIDEBAR_WIDTH_MIN = 20;
+var SIDEBAR_WIDTH_MAX = 36;
+function sidebarWidthFor(cols) {
+  return Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, Math.floor(cols * 0.28)));
+}
+
 // src/viewer/links.ts
 import { lstatSync as lstatSync2 } from "fs";
-import path3 from "path";
+import path5 from "path";
 function githubSlug(text) {
   return text.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s+/g, "-");
 }
@@ -979,7 +1053,7 @@ function resolveLink(href, context) {
     }
     return { kind: "error", message: "Unsupported link", keepView: true };
   }
-  if (value.startsWith("//") || path3.isAbsolute(value.split("#", 1)[0])) {
+  if (value.startsWith("//") || path5.isAbsolute(value.split("#", 1)[0])) {
     return { kind: "error", message: "Unsupported link", keepView: true };
   }
   if (context.mode === "stdin" || !context.root || !context.notePath) {
@@ -998,16 +1072,16 @@ function resolveLink(href, context) {
   if (!/\.(md|markdown)$/i.test(decodedPath)) {
     return { kind: "error", message: "Unsupported link", keepView: true };
   }
-  const root = path3.resolve(context.root);
-  const target = path3.resolve(path3.dirname(context.notePath), decodedPath);
-  const relative = path3.relative(root, target);
-  if (relative === "" || relative === ".." || relative.startsWith(`..${path3.sep}`) || path3.isAbsolute(relative)) {
+  const root = path5.resolve(context.root);
+  const target = path5.resolve(path5.dirname(context.notePath), decodedPath);
+  const relative = path5.relative(root, target);
+  if (relative === "" || relative === ".." || relative.startsWith(`..${path5.sep}`) || path5.isAbsolute(relative)) {
     return { kind: "error", message: "Link outside folder", keepView: true };
   }
   let current = root;
-  const segments = relative.split(path3.sep);
+  const segments = relative.split(path5.sep);
   for (const segment of segments) {
-    current = path3.join(current, segment);
+    current = path5.join(current, segment);
     let stats;
     try {
       stats = lstatSync2(current);
@@ -1146,7 +1220,7 @@ function treeFilePaths(root) {
 
 // src/files/index.ts
 import { open, stat } from "fs/promises";
-import path4 from "path";
+import path6 from "path";
 import { parseDocument } from "opentui-markdown-render";
 var MAX_INDEX_BYTES = 1024 * 1024;
 var CHUNK_FILES = 4;
@@ -1247,9 +1321,6 @@ class FolderIndex {
   has(file) {
     return this.entries.has(file);
   }
-  isPending(file) {
-    return this.queue.includes(file);
-  }
   snapshot() {
     return this.entries;
   }
@@ -1288,7 +1359,7 @@ class FolderIndex {
     }
   }
   async indexFile(file) {
-    const absolute = path4.join(this.root, file);
+    const absolute = path6.join(this.root, file);
     try {
       const info = await stat(absolute);
       if (info.size > this.maxBytes) {
@@ -1505,7 +1576,7 @@ function searchSwitcher(options) {
     const notePaths = [...options.files].map(pathKey).sort(compareText);
     for (const relativePath of notePaths) {
       const withoutExtension = stripMarkdownExtension(relativePath);
-      if (!matches(withoutExtension))
+      if (!matches(relativePath) && !matches(withoutExtension))
         continue;
       all.push({
         kind: "note",
@@ -1616,34 +1687,42 @@ import { createElement as _$createElement } from "@opentui/solid";
 import { For, Show } from "solid-js";
 function SidePanel(props) {
   return (() => {
-    var _el$ = _$createElement("box"), _el$2 = _$createElement("box"), _el$3 = _$createElement("text"), _el$4 = _$createElement("text"), _el$6 = _$createElement("text");
+    var _el$ = _$createElement("box"), _el$2 = _$createElement("box"), _el$3 = _$createElement("box"), _el$4 = _$createElement("text"), _el$5 = _$createElement("text"), _el$7 = _$createElement("text");
     _$insertNode(_el$, _el$2);
     _$setProp(_el$, "height", "100%");
     _$setProp(_el$, "flexDirection", "column");
     _$setProp(_el$, "flexShrink", 0);
     _$setProp(_el$, "border", ["right"]);
     _$insertNode(_el$2, _el$3);
-    _$insertNode(_el$2, _el$4);
-    _$insertNode(_el$2, _el$6);
-    _$setProp(_el$2, "flexDirection", "row");
-    _$setProp(_el$2, "height", 1);
+    _$setProp(_el$2, "flexDirection", "column");
     _$setProp(_el$2, "flexShrink", 0);
-    _$setProp(_el$2, "paddingLeft", 1);
-    _$setProp(_el$2, "paddingRight", 1);
-    _$setProp(_el$3, "onMouseDown", () => props.onTab("files"));
-    _$insert(_el$3, () => props.tab === "files" ? "\u25CF Files" : "Files");
-    _$insertNode(_el$4, _$createTextNode(` \u2502 `));
-    _$setProp(_el$6, "onMouseDown", () => props.onTab("outline"));
-    _$insert(_el$6, () => props.tab === "outline" ? "\u25CF Outline" : "Outline");
+    _$insertNode(_el$3, _el$4);
+    _$insertNode(_el$3, _el$5);
+    _$insertNode(_el$3, _el$7);
+    _$setProp(_el$3, "flexDirection", "row");
+    _$setProp(_el$3, "height", 1);
+    _$setProp(_el$3, "flexShrink", 0);
+    _$setProp(_el$3, "paddingLeft", 1);
+    _$setProp(_el$3, "paddingRight", 1);
+    _$setProp(_el$4, "onMouseDown", () => props.onTab("files"));
+    _$insert(_el$4, () => props.tab === "files" ? "\u25CF Files" : "Files");
+    _$insertNode(_el$5, _$createTextNode(` \u2502 `));
+    _$setProp(_el$7, "onMouseDown", () => props.onTab("outline"));
+    _$insert(_el$7, () => props.tab === "outline" ? "\u25CF Outline" : "Outline");
     _$insert(_el$2, _$createComponent(Show, {
       get when() {
         return props.truncated;
       },
       get children() {
-        var _el$7 = _$createElement("text");
-        _$insertNode(_el$7, _$createTextNode(` truncated`));
-        _$effect((_$p) => _$setProp(_el$7, "fg", props.theme.text.feedback.warning, _$p));
-        return _el$7;
+        var _el$8 = _$createElement("box"), _el$9 = _$createElement("text");
+        _$insertNode(_el$8, _el$9);
+        _$setProp(_el$8, "height", 1);
+        _$setProp(_el$8, "flexShrink", 0);
+        _$setProp(_el$8, "paddingLeft", 1);
+        _$setProp(_el$8, "paddingRight", 1);
+        _$insertNode(_el$9, _$createTextNode(`truncated`));
+        _$effect((_$p) => _$setProp(_el$9, "fg", props.theme.text.feedback.warning, _$p));
+        return _el$8;
       }
     }), null);
     _$insert(_el$, _$createComponent(Show, {
@@ -1657,13 +1736,13 @@ function SidePanel(props) {
           },
           get fallback() {
             return (() => {
-              var _el$10 = _$createElement("box"), _el$11 = _$createElement("text");
-              _$insertNode(_el$10, _el$11);
-              _$setProp(_el$10, "paddingLeft", 1);
-              _$setProp(_el$10, "paddingTop", 1);
-              _$insertNode(_el$11, _$createTextNode(`No folder open (stdin)`));
-              _$effect((_$p) => _$setProp(_el$11, "fg", props.theme.text.muted, _$p));
-              return _el$10;
+              var _el$12 = _$createElement("box"), _el$13 = _$createElement("text");
+              _$insertNode(_el$12, _el$13);
+              _$setProp(_el$12, "paddingLeft", 1);
+              _$setProp(_el$12, "paddingTop", 1);
+              _$insertNode(_el$13, _$createTextNode(`No folder open (stdin)`));
+              _$effect((_$p) => _$setProp(_el$13, "fg", props.theme.text.muted, _$p));
+              return _el$12;
             })();
           },
           get children() {
@@ -1673,21 +1752,21 @@ function SidePanel(props) {
               },
               get fallback() {
                 return (() => {
-                  var _el$13 = _$createElement("box"), _el$14 = _$createElement("text");
-                  _$insertNode(_el$13, _el$14);
-                  _$setProp(_el$13, "paddingLeft", 1);
-                  _$setProp(_el$13, "paddingTop", 1);
-                  _$insertNode(_el$14, _$createTextNode(`No Markdown files`));
-                  _$effect((_$p) => _$setProp(_el$14, "fg", props.theme.text.muted, _$p));
-                  return _el$13;
+                  var _el$15 = _$createElement("box"), _el$16 = _$createElement("text");
+                  _$insertNode(_el$15, _el$16);
+                  _$setProp(_el$15, "paddingLeft", 1);
+                  _$setProp(_el$15, "paddingTop", 1);
+                  _$insertNode(_el$16, _$createTextNode(`No Markdown files`));
+                  _$effect((_$p) => _$setProp(_el$16, "fg", props.theme.text.muted, _$p));
+                  return _el$15;
                 })();
               },
               get children() {
-                var _el$9 = _$createElement("box");
-                _$setProp(_el$9, "flexDirection", "column");
-                _$setProp(_el$9, "flexGrow", 1);
-                _$setProp(_el$9, "paddingTop", 1);
-                _$insert(_el$9, _$createComponent(For, {
+                var _el$1 = _$createElement("box");
+                _$setProp(_el$1, "flexDirection", "column");
+                _$setProp(_el$1, "flexGrow", 1);
+                _$setProp(_el$1, "paddingTop", 1);
+                _$insert(_el$1, _$createComponent(For, {
                   get each() {
                     return props.rows;
                   },
@@ -1695,15 +1774,15 @@ function SidePanel(props) {
                     const selected = () => props.treeSelected === row.path;
                     const open = () => props.openFile === row.path;
                     return (() => {
-                      var _el$16 = _$createElement("text");
-                      _$setProp(_el$16, "onMouseDown", () => props.onRowClick(row));
-                      _$insert(_el$16, () => `${selected() ? "\u276F " : "  "}${"  ".repeat(row.depth)}${row.kind === "dir" ? row.expanded ? "\u25BE " : "\u25B8 " : "  "}${row.name}`);
-                      _$effect((_$p) => _$setProp(_el$16, "fg", selected() || open() ? props.theme.accent : props.theme.text.base, _$p));
-                      return _el$16;
+                      var _el$18 = _$createElement("text");
+                      _$setProp(_el$18, "onMouseDown", () => props.onRowClick(row));
+                      _$insert(_el$18, () => `${selected() ? "\u276F " : "  "}${"  ".repeat(row.depth)}${row.kind === "dir" ? row.expanded ? "\u25BE " : "\u25B8 " : "  "}${row.name}`);
+                      _$effect((_$p) => _$setProp(_el$18, "fg", selected() || open() ? props.theme.accent : props.theme.text.base, _$p));
+                      return _el$18;
                     })();
                   }
                 }));
-                return _el$9;
+                return _el$1;
               }
             });
           }
@@ -1721,21 +1800,21 @@ function SidePanel(props) {
           },
           get fallback() {
             return (() => {
-              var _el$17 = _$createElement("box"), _el$18 = _$createElement("text");
-              _$insertNode(_el$17, _el$18);
-              _$setProp(_el$17, "paddingLeft", 1);
-              _$setProp(_el$17, "paddingTop", 1);
-              _$insertNode(_el$18, _$createTextNode(`No headings`));
-              _$effect((_$p) => _$setProp(_el$18, "fg", props.theme.text.muted, _$p));
-              return _el$17;
+              var _el$19 = _$createElement("box"), _el$20 = _$createElement("text");
+              _$insertNode(_el$19, _el$20);
+              _$setProp(_el$19, "paddingLeft", 1);
+              _$setProp(_el$19, "paddingTop", 1);
+              _$insertNode(_el$20, _$createTextNode(`No headings`));
+              _$effect((_$p) => _$setProp(_el$20, "fg", props.theme.text.muted, _$p));
+              return _el$19;
             })();
           },
           get children() {
-            var _el$0 = _$createElement("box");
-            _$setProp(_el$0, "flexDirection", "column");
-            _$setProp(_el$0, "flexGrow", 1);
-            _$setProp(_el$0, "paddingTop", 1);
-            _$insert(_el$0, _$createComponent(For, {
+            var _el$10 = _$createElement("box");
+            _$setProp(_el$10, "flexDirection", "column");
+            _$setProp(_el$10, "flexGrow", 1);
+            _$setProp(_el$10, "paddingTop", 1);
+            _$insert(_el$10, _$createComponent(For, {
               get each() {
                 return props.outline;
               },
@@ -1743,25 +1822,25 @@ function SidePanel(props) {
                 const selected = () => props.outlineSelected === index();
                 const current = () => props.currentHeading === index();
                 return (() => {
-                  var _el$20 = _$createElement("text");
-                  _$setProp(_el$20, "onMouseDown", () => props.onOutlineClick(index()));
-                  _$insert(_el$20, () => `${selected() ? "\u276F " : "  "}${"  ".repeat(heading.level - 1)}${heading.text}`);
-                  _$effect((_$p) => _$setProp(_el$20, "fg", selected() ? props.theme.accent : current() ? props.theme.markdown.heading : props.theme.text.base, _$p));
-                  return _el$20;
+                  var _el$22 = _$createElement("text");
+                  _$setProp(_el$22, "onMouseDown", () => props.onOutlineClick(index()));
+                  _$insert(_el$22, () => `${selected() ? "\u276F " : "  "}${"  ".repeat(heading.level - 1)}${heading.text}`);
+                  _$effect((_$p) => _$setProp(_el$22, "fg", selected() ? props.theme.accent : current() ? props.theme.markdown.heading : props.theme.text.base, _$p));
+                  return _el$22;
                 })();
               }
             }), null);
-            _$insert(_el$0, _$createComponent(Show, {
+            _$insert(_el$10, _$createComponent(Show, {
               get when() {
                 return _$memo(() => props.outlineSelected < 0)() && props.currentHeading === null;
               },
               get children() {
-                var _el$1 = _$createElement("box");
-                _$setProp(_el$1, "height", 0);
-                return _el$1;
+                var _el$11 = _$createElement("box");
+                _$setProp(_el$11, "height", 0);
+                return _el$11;
               }
             }), null);
-            return _el$0;
+            return _el$10;
           }
         });
       }
@@ -1771,9 +1850,9 @@ function SidePanel(props) {
       _v$ !== _p$.e && (_p$.e = _$setProp(_el$, "width", _v$, _p$.e));
       _v$2 !== _p$.t && (_p$.t = _$setProp(_el$, "borderColor", _v$2, _p$.t));
       _v$3 !== _p$.a && (_p$.a = _$setProp(_el$, "backgroundColor", _v$3, _p$.a));
-      _v$4 !== _p$.o && (_p$.o = _$setProp(_el$3, "fg", _v$4, _p$.o));
-      _v$5 !== _p$.i && (_p$.i = _$setProp(_el$4, "fg", _v$5, _p$.i));
-      _v$6 !== _p$.n && (_p$.n = _$setProp(_el$6, "fg", _v$6, _p$.n));
+      _v$4 !== _p$.o && (_p$.o = _$setProp(_el$4, "fg", _v$4, _p$.o));
+      _v$5 !== _p$.i && (_p$.i = _$setProp(_el$5, "fg", _v$5, _p$.i));
+      _v$6 !== _p$.n && (_p$.n = _$setProp(_el$7, "fg", _v$6, _p$.n));
       return _p$;
     }, {
       e: undefined,
@@ -2243,11 +2322,11 @@ function PathPrompt(props) {
 
 // src/viewer/app.tsx
 function toPosix(value) {
-  return value.replaceAll(path5.sep, "/");
+  return value.replaceAll(path7.sep, "/");
 }
 function relativeInside(root, target) {
-  const relative = path5.relative(root, target);
-  if (!relative || relative === ".." || relative.startsWith(`..${path5.sep}`) || path5.isAbsolute(relative))
+  const relative = path7.relative(root, target);
+  if (!relative || relative === ".." || relative.startsWith(`..${path7.sep}`) || path7.isAbsolute(relative))
     return;
   return toPosix(relative);
 }
@@ -2296,15 +2375,15 @@ function StandaloneViewer(props) {
   const [cols, setCols] = createSignal(Math.max(1, renderer.terminalWidth || 80));
   const [rows, setRows] = createSignal(Math.max(1, renderer.terminalHeight || 24));
   const initialMode = props.mode ?? (props.root ? "folder" : "stdin");
-  const initialRoot = initialMode === "stdin" ? undefined : path5.resolve(props.root ?? props.cwd);
-  const initialNotePath = initialMode === "file" && props.notePath ? path5.isAbsolute(props.notePath) ? props.notePath : path5.resolve(initialRoot ?? props.cwd, props.notePath) : undefined;
+  const initialRoot = initialMode === "stdin" ? undefined : path7.resolve(props.root ?? props.cwd);
+  const initialNotePath = initialMode === "file" && props.notePath ? path7.isAbsolute(props.notePath) ? props.notePath : path7.resolve(initialRoot ?? props.cwd, props.notePath) : undefined;
   let initialContent = props.content ?? "";
   let initialRawBytes;
   if (initialMode === "stdin") {
     initialRawBytes = Buffer.from(initialContent, "utf8");
   } else if (initialMode === "file" && initialNotePath) {
     try {
-      const bytes = readFileSync(initialNotePath);
+      const bytes = readFileSync2(initialNotePath);
       initialRawBytes = bytes;
       if (props.content === undefined)
         initialContent = new TextDecoder("utf-8").decode(bytes);
@@ -2339,8 +2418,9 @@ function StandaloneViewer(props) {
   });
   const [expandedDirs, setExpandedDirs] = createSignal(initialExpanded);
   const [treeSelected, setTreeSelected] = createSignal(initialExplicit);
-  const [sidebarVisible, setSidebarVisible] = createSignal(cols() >= 60);
-  const [sidebarFocus, setSidebarFocus] = createSignal(initialMode === "folder" && cols() >= 60 ? "sidebar" : "doc");
+  const [sidebarVisible, setSidebarVisible] = createSignal(cols() >= NARROW_SIDEBAR_COLUMNS);
+  const [drawerOpen, setDrawerOpen] = createSignal(false);
+  const [sidebarFocus, setSidebarFocus] = createSignal(initialMode === "folder" && cols() >= NARROW_SIDEBAR_COLUMNS ? "sidebar" : "doc");
   const [sidebarTab, setSidebarTab] = createSignal("files");
   const [outlineSelected, setOutlineSelected] = createSignal(-1);
   const [panelOpen, setPanelOpen] = createSignal(false);
@@ -2395,7 +2475,7 @@ function StandaloneViewer(props) {
   function seedFileStats(currentRoot, files) {
     for (const file of files) {
       try {
-        const stats = statSync2(path5.join(currentRoot, file));
+        const stats = statSync3(path7.join(currentRoot, file));
         fileStats.set(file, {
           size: stats.size,
           mtimeMs: stats.mtimeMs,
@@ -2443,7 +2523,7 @@ function StandaloneViewer(props) {
     };
   });
   const showDocument = () => sourceMode() === "stdin" || notePath() !== undefined;
-  const sidebarWidth = () => Math.min(36, Math.max(20, Math.floor(cols() * 0.28)));
+  const sidebarWidth = () => sidebarWidthFor(cols());
   const zenColumnWidth = () => Math.min(80, Math.max(1, cols() - 4));
   const zenLeftGutter = () => Math.floor((cols() - zenColumnWidth()) / 2);
   const statusEnabled = () => !zen() && props.config.statusline?.enabled !== false;
@@ -2458,12 +2538,12 @@ function StandaloneViewer(props) {
     if (sourceMode() === "stdin")
       return props.title ?? "stdin";
     if (notePath())
-      return path5.basename(notePath());
+      return path7.basename(notePath());
     if (root())
-      return path5.basename(root()) || root();
+      return path7.basename(root()) || root();
     return props.title ?? "stdin";
   });
-  const assetBase = () => notePath() ? path5.dirname(notePath()) : root() ?? props.assetBase ?? props.cwd;
+  const assetBase = () => notePath() ? path7.dirname(notePath()) : root() ?? props.assetBase ?? props.cwd;
   const displayTree = createMemo(() => {
     const base = baseDiscovery().tree;
     const explicit = explicitRelative();
@@ -2471,7 +2551,7 @@ function StandaloneViewer(props) {
     if (!explicit || deleted() || !currentRoot)
       return base;
     try {
-      if (!statSync2(path5.join(currentRoot, explicit)).isFile())
+      if (!statSync3(path7.join(currentRoot, explicit)).isFile())
         return base;
     } catch {
       return base;
@@ -2501,8 +2581,19 @@ function StandaloneViewer(props) {
   const onResize = (width, height) => {
     const w = width && width > 0 ? width : renderer.terminalWidth;
     const h = height && height > 0 ? height : renderer.terminalHeight;
-    if (w > 0)
+    if (w > 0) {
+      const narrow = w < NARROW_SIDEBAR_COLUMNS;
+      const wasNarrow = cols() < NARROW_SIDEBAR_COLUMNS;
       setCols(w);
+      if (narrow && !wasNarrow) {
+        setDrawerOpen(false);
+        setSidebarFocus("doc");
+      } else if (!narrow && wasNarrow) {
+        if (drawerOpen())
+          setSidebarVisible(true);
+        setDrawerOpen(false);
+      }
+    }
     if (h > 0)
       setRows(h);
   };
@@ -2618,13 +2709,15 @@ function StandaloneViewer(props) {
     if (zen())
       return;
     setSidebarFocus("doc");
-    if (cols() < 60)
-      setSidebarVisible(false);
+    if (cols() < NARROW_SIDEBAR_COLUMNS)
+      setDrawerOpen(false);
   }
   function focusSidebar() {
     if (zen())
       return;
-    if (!sidebarVisible())
+    if (cols() < NARROW_SIDEBAR_COLUMNS)
+      setDrawerOpen(true);
+    else
       setSidebarVisible(true);
     setSidebarFocus("sidebar");
   }
@@ -2677,7 +2770,7 @@ function StandaloneViewer(props) {
     const currentRoot = root();
     if (!currentRoot)
       return;
-    const absolute = path5.join(currentRoot, row.path);
+    const absolute = path7.join(currentRoot, row.path);
     const opened = openNotePath(absolute, {
       offset: 0,
       recordHistory: true,
@@ -2691,14 +2784,25 @@ function StandaloneViewer(props) {
   function rowClick(row) {
     if (zen())
       return;
-    if (cols() < 60 && !sidebarVisible())
-      setSidebarVisible(true);
+    if (cols() < NARROW_SIDEBAR_COLUMNS)
+      setDrawerOpen(true);
     setSidebarFocus("sidebar");
     setTreeSelected(row.path);
     activateTreeRow(row);
   }
+  function resolveTreeRow() {
+    const rows = treeRows();
+    const selected = rows.find((entry) => entry.path === treeSelected());
+    if (selected)
+      return selected;
+    const first = rows[0];
+    if (!first)
+      return;
+    setTreeSelected(first.path);
+    return first;
+  }
   function treeKeyRight() {
-    const row = treeRows().find((entry) => entry.path === treeSelected());
+    const row = resolveTreeRow();
     if (!row)
       return;
     if (row.kind === "dir") {
@@ -2712,7 +2816,7 @@ function StandaloneViewer(props) {
     }
   }
   function treeKeyLeft() {
-    const row = treeRows().find((entry) => entry.path === treeSelected());
+    const row = resolveTreeRow();
     if (!row)
       return;
     if (row.kind === "dir" && expandedDirs().has(row.path)) {
@@ -2724,12 +2828,7 @@ function StandaloneViewer(props) {
       setTreeSelected(parent);
   }
   function activateSelectedTreeRow() {
-    const rows = treeRows();
-    let row = rows.find((entry) => entry.path === treeSelected());
-    if (!row && rows.length > 0) {
-      row = rows[0];
-      setTreeSelected(row.path);
-    }
+    const row = resolveTreeRow();
     if (row)
       activateTreeRow(row);
   }
@@ -2760,16 +2859,6 @@ function StandaloneViewer(props) {
       notePath: current,
       sourceAnchor: readingAnchor()
     };
-  }
-  function pushCurrentBeforeNavigation(targetNote, targetOffset) {
-    const entry = currentEntry();
-    if (!entry)
-      return;
-    if (entry.notePath === targetNote) {
-      if (targetOffset !== undefined && entry.sourceAnchor === targetOffset)
-        return;
-    }
-    setHistory(pushHistory(history(), entry));
   }
   function pushRecent(absolute) {
     if (!root())
@@ -2861,7 +2950,7 @@ function StandaloneViewer(props) {
     scrollToUnitIndex(index);
   }
   function openNotePath(targetPath, options) {
-    const absolute = path5.resolve(targetPath);
+    const absolute = path7.resolve(targetPath);
     if (notePath() === absolute && !deleted()) {
       const offset = options.offset ?? 0;
       jumpToOffsetCurrent(offset, options.recordHistory);
@@ -2869,13 +2958,13 @@ function StandaloneViewer(props) {
     }
     let bytes;
     try {
-      const stats = statSync2(absolute);
+      const stats = statSync3(absolute);
       if (!stats.isFile())
         throw new Error("not a file");
-      bytes = readFileSync(absolute);
+      bytes = readFileSync2(absolute);
     } catch (error) {
       const code = error?.code;
-      toast(code === "ENOENT" ? `File not found: ${path5.basename(absolute)}` : `Unable to open ${path5.basename(absolute)}`);
+      toast(code === "ENOENT" ? `File not found: ${path7.basename(absolute)}` : `Unable to open ${path7.basename(absolute)}`);
       return false;
     }
     applyNoteBytes(absolute, bytes, {
@@ -2903,10 +2992,10 @@ function StandaloneViewer(props) {
     while (sourceStack.length > 0) {
       const candidate = sourceStack.pop();
       try {
-        const stats = statSync2(candidate.notePath);
+        const stats = statSync3(candidate.notePath);
         if (!stats.isFile())
           throw new Error("not a file");
-        targetBytes = readFileSync(candidate.notePath);
+        targetBytes = readFileSync2(candidate.notePath);
         target = candidate;
         break;
       } catch {
@@ -3104,7 +3193,7 @@ function StandaloneViewer(props) {
         const currentRoot = root();
         if (!currentRoot)
           throw new Error("no root");
-        text = await readFile(path5.join(currentRoot, result.path), "utf8");
+        text = await readFile(path7.join(currentRoot, result.path), "utf8");
       }
     } catch {
       if (sequence === switcherPreviewSeq)
@@ -3143,7 +3232,7 @@ function StandaloneViewer(props) {
     const currentRoot = root();
     if (!currentRoot)
       return;
-    const absolute = path5.join(currentRoot, result.path);
+    const absolute = path7.join(currentRoot, result.path);
     const offset = result.kind === "note" ? 0 : result.offset;
     const opened = openNotePath(absolute, {
       offset,
@@ -3178,10 +3267,10 @@ function StandaloneViewer(props) {
     }
     let bytes;
     try {
-      const stats = statSync2(resolved.path);
+      const stats = statSync3(resolved.path);
       if (!stats.isFile())
         throw new Error("not a file");
-      bytes = readFileSync(resolved.path);
+      bytes = readFileSync2(resolved.path);
     } catch {
       toast("Link target not found");
       return;
@@ -3255,11 +3344,11 @@ function StandaloneViewer(props) {
   function notifyDiscovery(result) {
     if (result.truncated && !truncatedToastShown) {
       truncatedToastShown = true;
-      toast("Folder listing truncated");
+      toast(TRUNCATED_NOTICE);
     }
     if (result.unreadable > 0 && !unreadableToastShown) {
       unreadableToastShown = true;
-      toast(`Skipped ${result.unreadable} unreadable items`);
+      toast(unreadableNotice(result.unreadable));
     }
   }
   function rescanFolder(changed) {
@@ -3275,9 +3364,9 @@ function StandaloneViewer(props) {
     const changedPaths = new Set(changed ?? []);
     const currentIndex = folderIndex();
     for (const file of result.files) {
-      const absolute = path5.join(currentRoot, file);
+      const absolute = path7.join(currentRoot, file);
       try {
-        const stats = statSync2(absolute);
+        const stats = statSync3(absolute);
         const previous = fileStats.get(file);
         if (previous && (previous.size !== stats.size || previous.mtimeMs !== stats.mtimeMs || previous.ctimeMs !== stats.ctimeMs) || !previous && currentIndex?.root === currentRoot && currentIndex.has(file)) {
           changedPaths.add(file);
@@ -3341,7 +3430,8 @@ function StandaloneViewer(props) {
     setPathPromptOpen(false);
     setPathInput("");
     setPathError(undefined);
-    setSidebarVisible(cols() >= 60);
+    setSidebarVisible(cols() >= NARROW_SIDEBAR_COLUMNS);
+    setDrawerOpen(false);
     setSidebarFocus("doc");
     attachIndex(nextRoot, indexFilesForTree(result.tree));
     notifyDiscovery(result);
@@ -3359,16 +3449,13 @@ function StandaloneViewer(props) {
       return;
     }
     const home = process.env.HOME || os2.homedir();
-    let expanded = raw;
-    if (expanded === "~")
-      expanded = home;
-    else if (expanded.startsWith("~/"))
-      expanded = path5.join(home, expanded.slice(2));
-    const base = root() ?? props.cwd;
-    const resolved = path5.isAbsolute(expanded) ? path5.resolve(expanded) : path5.resolve(base, expanded);
+    const resolved = resolvePathInput(raw, {
+      base: root() ?? props.cwd,
+      home
+    });
     let canonical;
     try {
-      canonical = realpathSync(resolved);
+      canonical = realpathSync2(resolved);
     } catch {
       setPathError(`Not a readable directory: ${raw}`);
       return;
@@ -3412,7 +3499,7 @@ function StandaloneViewer(props) {
     if (currentNote) {
       const relative = relativeInside(currentRoot, currentNote);
       try {
-        const bytes = readFileSync(currentNote);
+        const bytes = readFileSync2(currentNote);
         const wasDeleted = deleted();
         if (wasDeleted) {
           const oldAnchor = readingAnchor();
@@ -3449,7 +3536,7 @@ function StandaloneViewer(props) {
           if (relative)
             changed.add(relative);
         } else {
-          toast(`Unable to read ${path5.basename(currentNote)}`);
+          toast(`Unable to read ${path7.basename(currentNote)}`);
         }
       }
     }
@@ -3465,7 +3552,7 @@ function StandaloneViewer(props) {
       return;
     }
     const discovery = baseDiscovery();
-    const dirs = [currentRoot, ...discovery.directories.filter((relative) => relative !== "").map((relative) => path5.join(currentRoot, relative))];
+    const dirs = [currentRoot, ...discovery.directories.filter((relative) => relative !== "").map((relative) => path7.join(currentRoot, relative))];
     watcher.setTargets(dirs, notePath());
   }
   createEffect(() => {
@@ -3495,7 +3582,7 @@ function StandaloneViewer(props) {
       });
       watcherRoot = currentRoot;
     }
-    const dirs = [currentRoot, ...discovery.directories.filter((relative) => relative !== "").map((relative) => path5.join(currentRoot, relative))];
+    const dirs = [currentRoot, ...discovery.directories.filter((relative) => relative !== "").map((relative) => path7.join(currentRoot, relative))];
     watcher.setTargets(dirs, currentNote);
   });
   if (initialRoot) {
@@ -3505,6 +3592,7 @@ function StandaloneViewer(props) {
   function enterZen() {
     zenSaved = {
       visible: sidebarVisible(),
+      drawer: drawerOpen(),
       tab: sidebarTab(),
       focus: sidebarFocus()
     };
@@ -3519,8 +3607,9 @@ function StandaloneViewer(props) {
     setZen(false);
     if (zenSaved) {
       setSidebarVisible(zenSaved.visible);
+      setDrawerOpen(zenSaved.drawer);
       setSidebarTab(zenSaved.tab);
-      setSidebarFocus(zenSaved.visible ? zenSaved.focus : "doc");
+      setSidebarFocus(zenSaved.visible || zenSaved.drawer ? zenSaved.focus : "doc");
     } else {
       setSidebarFocus("doc");
     }
@@ -3607,7 +3696,7 @@ function StandaloneViewer(props) {
         switchSidebarTab("outline");
         return true;
       }
-      if (key.name === "tab" || key.name === "escape") {
+      if (key.name === "tab" || key.name === "escape" || key.name === "esc") {
         focusDoc();
         return true;
       }
@@ -3633,7 +3722,7 @@ function StandaloneViewer(props) {
       switchSidebarTab("outline");
       return true;
     }
-    if (key.name === "tab" || key.name === "escape") {
+    if (key.name === "tab" || key.name === "escape" || key.name === "esc") {
       focusDoc();
       return true;
     }
@@ -4106,7 +4195,7 @@ function StandaloneViewer(props) {
     _$setProp7(_el$11, "flexDirection", "row");
     _$insert7(_el$11, _$createComponent6(Show6, {
       get when() {
-        return _$memo3(() => !!(!zen() && cols() >= 60))() && sidebarVisible();
+        return _$memo3(() => !!(!zen() && cols() >= NARROW_SIDEBAR_COLUMNS))() && sidebarVisible();
       },
       get children() {
         return _$createComponent6(SidePanel, {
@@ -4236,7 +4325,7 @@ function StandaloneViewer(props) {
     }), null);
     _$insert7(_el$10, _$createComponent6(Show6, {
       get when() {
-        return _$memo3(() => !!(!zen() && cols() < 60))() && sidebarVisible();
+        return _$memo3(() => !!(!zen() && cols() < NARROW_SIDEBAR_COLUMNS))() && drawerOpen();
       },
       get children() {
         var _el$16 = _$createElement7("box");
@@ -4571,85 +4660,16 @@ if (command.kind === "version") {
 `);
   process.exit(0);
 }
-function resolveInvocation(argument) {
-  if (argument === "-") {
-    return {
-      mode: "stdin",
-      content: "",
-      cwd: process.cwd()
-    };
-  }
-  if (argument === undefined) {
-    if (!process.stdin.isTTY) {
-      return {
-        mode: "stdin",
-        content: "",
-        cwd: process.cwd()
-      };
-    }
-    const root = canonicalRoot(process.cwd());
-    return {
-      mode: "folder",
-      root
-    };
-  }
-  const filePath = path6.resolve(argument);
-  let stats;
-  try {
-    stats = statSync3(filePath);
-  } catch {
-    fail(`file not found: ${filePath}`);
-  }
-  if (stats.isDirectory()) {
-    const root = canonicalRoot(filePath);
-    return {
-      mode: "folder",
-      root
-    };
-  }
-  if (!stats.isFile())
-    fail(`not a readable file or directory: ${filePath}`);
-  const content = readExplicitFile(filePath);
-  const root = realpathSync2(path6.dirname(filePath));
-  const notePath = path6.join(root, path6.basename(filePath));
-  return {
-    mode: "file",
-    root,
-    notePath,
-    content
-  };
-}
-function canonicalRoot(directory) {
-  let root;
-  try {
-    root = realpathSync2(directory);
-  } catch {
-    fail(`unable to open directory: ${directory}`);
-  }
-  if (!isReadableDirectory(root))
-    fail(`unable to open directory: ${directory}`);
-  return root;
-}
-function readExplicitFile(filePath) {
-  let bytes;
-  try {
-    bytes = readFileSync2(filePath);
-  } catch (error) {
-    fail(`unable to read ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  return new TextDecoder("utf-8").decode(bytes);
-}
-var invocation = resolveInvocation(command.file);
 var resolved;
-if (invocation.mode === "stdin") {
-  const content = command.file === undefined && !process.stdin.isTTY ? await new Response(Bun.stdin).text() : command.file === "-" ? await new Response(Bun.stdin).text() : invocation.content;
-  resolved = {
-    mode: "stdin",
-    content,
-    cwd: invocation.cwd
-  };
-} else {
-  resolved = invocation;
+try {
+  resolved = await resolveInvocation({
+    argument: command.file,
+    cwd: process.cwd(),
+    isTTY: Boolean(process.stdin.isTTY),
+    readStdin: () => new Response(Bun.stdin).text()
+  });
+} catch (error) {
+  fail(error instanceof Error ? error.message : String(error));
 }
 var config = loadRendererConfig(command.configPath, process.cwd(), {
   discover: command.discoverConfig
@@ -4681,7 +4701,7 @@ var props = resolved.mode === "stdin" ? {
   root: resolved.root,
   notePath: resolved.notePath,
   content: resolved.content,
-  title: path6.basename(resolved.notePath),
+  title: path8.basename(resolved.notePath),
   assetBase: resolved.root,
   cwd: process.cwd(),
   config,
