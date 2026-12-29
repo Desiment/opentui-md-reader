@@ -129,10 +129,6 @@ export class FolderIndex {
     return this.entries.has(file)
   }
 
-  isPending(file: string): boolean {
-    return this.queue.includes(file)
-  }
-
   snapshot(): ReadonlyMap<string, IndexedFile> {
     return this.entries
   }

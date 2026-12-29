@@ -113,7 +113,3 @@ export function isUpperKey(key: KeyLike, letter: string): boolean {
   if (!key.shift) return false
   return key.name.toLowerCase() === lower
 }
-
-export function isPlainLetter(key: KeyLike, letter: string): boolean {
-  return !key.ctrl && !key.meta && key.name.toLowerCase() === letter.toLowerCase()
-}

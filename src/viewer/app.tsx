@@ -69,6 +69,7 @@ import {
   type InlineLink,
   type OutlineHeading,
 } from "./model"
+import { resolvePathInput } from "./paths"
 import { NARROW_SIDEBAR_COLUMNS, sidebarWidthFor } from "./sidebar"
 import {
   createExternalOpener,
@@ -671,15 +672,6 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
     return { notePath: current, sourceAnchor: readingAnchor() }
   }
 
-  function pushCurrentBeforeNavigation(targetNote: string, targetOffset?: number): void {
-    const entry = currentEntry()
-    if (!entry) return
-    if (entry.notePath === targetNote) {
-      if (targetOffset !== undefined && entry.sourceAnchor === targetOffset) return
-    }
-    setHistory(pushHistory(history(), entry))
-  }
-
   function pushRecent(absolute: string): void {
     if (!root()) return
     setRecents((previous) => [absolute, ...previous.filter((entry) => entry !== absolute)].slice(0, 50))
@@ -1249,11 +1241,7 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
       return
     }
     const home = process.env.HOME || os.homedir()
-    let expanded = raw
-    if (expanded === "~") expanded = home
-    else if (expanded.startsWith("~/")) expanded = path.join(home, expanded.slice(2))
-    const base = root() ?? props.cwd
-    const resolved = path.isAbsolute(expanded) ? path.resolve(expanded) : path.resolve(base, expanded)
+    const resolved = resolvePathInput(raw, { base: root() ?? props.cwd, home })
     let canonical: string
     try {
       canonical = realpathSync(resolved)

@@ -123,13 +123,4 @@ export function treeDirectoryPaths(root: DiscoveryNode): string[] {
   return directories
 }
 
-export function isTreeFile(node: DiscoveryNode, relativePath: string): boolean {
-  let current: DiscoveryNode | undefined = node
-  for (const segment of relativePath.split("/")) {
-    current = current?.children.find((child) => child.name === segment)
-    if (!current) return false
-  }
-  return current.kind === "file"
-}
-
 export { isMarkdownName }

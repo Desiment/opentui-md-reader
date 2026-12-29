@@ -29,10 +29,6 @@ export function findMatchRef(match: FindMatch | undefined): FindMatchRef | undef
   return match ? { unit: match.unit, start: match.start } : undefined
 }
 
-export function findMatchEquals(a: FindMatchRef | undefined, b: FindMatchRef | undefined): boolean {
-  return a?.unit === b?.unit && a?.start === b?.start
-}
-
 export function findIndex(matches: readonly FindMatch[], ref: FindMatchRef | undefined): number {
   if (!ref) return -1
   return matches.findIndex((match) => match.unit === ref.unit && match.start === ref.start)
