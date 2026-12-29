@@ -32,7 +32,7 @@ async function openThroughSwitcher(
 }
 
 describe("history navigation", () => {
-  test("going back skips an unavailable target and reports it", async () => {
+  test("going back stops at a missing target and reports it", async () => {
     const root = tempDir()
     const first = path.join(root, "a.md")
     const second = path.join(root, "b.md")
@@ -46,7 +46,7 @@ describe("history navigation", () => {
     await openThroughSwitcher(setup, "b")
     expect(setup.captureCharFrame()).toContain("b body")
 
-    // The history target disappears before it can be restored.
+    // The only history target disappears before it can be restored.
     unlinkSync(first)
     setup.mockInput.pressKey("h", { shift: true })
     await wait(80)
@@ -54,9 +54,40 @@ describe("history navigation", () => {
     await setup.renderOnce()
     const frame = setup.captureCharFrame()
     expect(frame).toContain("History target unavailable")
-    // The unavailable target is skipped and the current note stays open.
+    // There is nothing older to fall back to, so the current note stays open.
     expect(frame).toContain("b body")
     expect(frame).not.toContain("a body")
+    await setup.dispose()
+  })
+
+  test("going back skips an unavailable target and lands on an older note", async () => {
+    const root = tempDir()
+    const first = path.join(root, "a.md")
+    const second = path.join(root, "b.md")
+    const third = path.join(root, "c.md")
+    writeFileSync(first, "# A\n\na body\n")
+    writeFileSync(second, "# B\n\nb body\n")
+    writeFileSync(third, "# C\n\nc body\n")
+    const setup = await renderViewer({ mode: "folder", root, config: {} }, { width: 90, height: 14 })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    await openThroughSwitcher(setup, "a")
+    await openThroughSwitcher(setup, "b")
+    await openThroughSwitcher(setup, "c")
+    expect(setup.captureCharFrame()).toContain("c body")
+
+    // The middle history target disappears; going back must skip it and
+    // continue to the older entry instead of stopping at the missing one.
+    unlinkSync(second)
+    setup.mockInput.pressKey("h", { shift: true })
+    await wait(80)
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    expect(frame).toContain("History target unavailable")
+    expect(frame).toContain("a body")
+    expect(frame).not.toContain("b body")
+    expect(frame).not.toContain("c body")
     await setup.dispose()
   })
 })

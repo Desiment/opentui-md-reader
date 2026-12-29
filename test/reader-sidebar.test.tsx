@@ -3,7 +3,7 @@ import { testRender, useRenderer } from "@opentui/solid"
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { discoverFolder, unreadableNotice, TRUNCATED_NOTICE } from "../src/files/discovery"
+import { discoverFolder } from "../src/files/discovery"
 import { StandaloneViewer, type StandaloneViewerProps } from "../src/viewer/app"
 import { sidebarWidthFor } from "../src/viewer/sidebar"
 
@@ -75,17 +75,16 @@ describe("sidebar notices", () => {
     await setup.renderOnce()
     await setup.renderOnce()
     const frame = setup.captureCharFrame()
-    expect(frame).toContain("truncated")
-    expect(frame).toContain(TRUNCATED_NOTICE)
-    // One toast, not one per truncated item.
-    expect(frame.split(TRUNCATED_NOTICE)).toHaveLength(2)
+    // The header marker leads its line, so the toast copy ("Folder listing
+    // truncated") cannot satisfy this assertion.
+    expect(frame).toMatch(/^\s*truncated\b/m)
+    // The toast is shown once, not once per truncated item.
+    expect(frame).toContain("Folder listing truncated")
+    expect(frame.split("Folder listing truncated")).toHaveLength(2)
     await setup.dispose()
   })
 
   test("unreadable items are counted into one aggregate toast", async () => {
-    expect(unreadableNotice(1)).toBe("Skipped 1 unreadable items")
-    expect(unreadableNotice(3)).toBe("Skipped 3 unreadable items")
-
     const root = tempDir()
     writeFileSync(path.join(root, "ok.md"), "# Ok\n")
     const blocked = path.join(root, "blocked.md")
@@ -103,8 +102,8 @@ describe("sidebar notices", () => {
       expect(frame).toContain("ok.md")
       if (process.getuid?.() !== 0) {
         // The unreadable file and the unreadable directory are counted together.
-        expect(frame).toContain(unreadableNotice(2))
-        expect(frame.split(unreadableNotice(2))).toHaveLength(2)
+        expect(frame).toContain("Skipped 2 unreadable items")
+        expect(frame.split("Skipped 2 unreadable items")).toHaveLength(2)
       }
       await setup.dispose()
     } finally {
@@ -174,6 +173,112 @@ describe("narrow terminal layout", () => {
     expect(wide).toContain("Files")
     expect(wide).toContain("alpha.md")
     expect(wide).toContain("# Alpha")
+    await setup.dispose()
+  })
+
+  test("a session that starts narrow shows the docked sidebar once the window is wide", async () => {
+    const root = tempDir()
+    writeFileSync(path.join(root, "alpha.md"), "# Alpha\n\nalpha body\n")
+    const setup = await renderViewer({ mode: "folder", root, config: {} }, { width: 50, height: 12 })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    // Narrow: there is no docked sidebar and no drawer yet.
+    expect(setup.captureCharFrame()).not.toContain("Files")
+    expect(setup.captureCharFrame()).not.toContain("alpha.md")
+
+    // Widening shows the docked sidebar, whether or not the drawer was open.
+    setup.resize(90, 12)
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const wide = setup.captureCharFrame()
+    expect(wide).toContain("● Files")
+    expect(wide).toContain("alpha.md")
+    await setup.dispose()
+  })
+
+  test("the sidebar tab survives a narrow to wide transition", async () => {
+    const root = tempDir()
+    writeFileSync(path.join(root, "alpha.md"), "# Alpha\n\nalpha body\n")
+    const setup = await renderViewer({ mode: "folder", root, config: {} }, { width: 50, height: 12 })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    // Open the narrow drawer and switch to the Outline tab.
+    setup.mockInput.pressKey("\t")
+    await setup.renderOnce()
+    await setup.renderOnce()
+    setup.mockInput.pressKey("2")
+    await setup.renderOnce()
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("● Outline")
+
+    setup.resize(90, 12)
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const wide = setup.captureCharFrame()
+    expect(wide).toContain("● Outline")
+    expect(wide).not.toContain("● Files")
+    await setup.dispose()
+  })
+
+  test("exiting zen after a resize leaves a visible sidebar", async () => {
+    const root = tempDir()
+    writeFileSync(path.join(root, "alpha.md"), "# Alpha\n\nalpha body\n")
+    const setup = await renderViewer({ mode: "folder", root, config: {} }, { width: 50, height: 12 })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    setup.mockInput.pressKey("\t")
+    await setup.renderOnce()
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("Files")
+    setup.mockInput.pressKey("z")
+    await setup.renderOnce()
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).not.toContain("Files")
+
+    // The window widens while zen is active.
+    setup.resize(90, 12)
+    await setup.renderOnce()
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).not.toContain("Files")
+
+    setup.mockInput.pressKey("z")
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    // The wide terminal shows the docked sidebar again, so the restored focus
+    // points at a visible panel.
+    expect(frame).toContain("Files")
+    expect(frame).toContain("alpha.md")
+
+    // Shrinking again shows the document pane, not a drawer left over from zen.
+    setup.resize(50, 12)
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const narrow = setup.captureCharFrame()
+    expect(narrow).not.toContain("Files")
+    expect(narrow).toContain("Folder:")
+    await setup.dispose()
+  })
+
+  test("exiting zen at a narrow width focuses the document, so Tab opens the drawer", async () => {
+    const root = tempDir()
+    writeFileSync(path.join(root, "alpha.md"), "# Alpha\n\nalpha body\n")
+    const setup = await renderViewer({ mode: "folder", root, config: {} }, { width: 50, height: 12 })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    setup.mockInput.pressKey("z")
+    await setup.renderOnce()
+    await setup.renderOnce()
+    setup.mockInput.pressKey("z")
+    await setup.renderOnce()
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).not.toContain("Files")
+
+    // Tab opens the drawer, which only happens when the document has focus.
+    setup.mockInput.pressKey("\t")
+    await setup.renderOnce()
+    await setup.renderOnce()
+    expect(setup.captureCharFrame()).toContain("Files")
     await setup.dispose()
   })
 })
