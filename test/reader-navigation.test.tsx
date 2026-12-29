@@ -301,7 +301,7 @@ describe("quick switcher", () => {
     await setup.dispose()
   })
 
-  test("empty query lists recent notes newest first and clears on folder switch", async () => {
+  test("empty query lists opened notes as recent rows, newest first, excluding the current note", async () => {
     const base = tempDir()
     const one = path.join(base, "one")
     const two = path.join(base, "two")
@@ -309,30 +309,33 @@ describe("quick switcher", () => {
     mkdirSync(two)
     writeFileSync(path.join(one, "a.md"), "# A\n\nbody a\n")
     writeFileSync(path.join(one, "b.md"), "# B\n\nbody b\n")
-    writeFileSync(path.join(two, "c.md"), "# C\n\nbody c\n")
+    writeFileSync(path.join(one, "c.md"), "# C\n\nbody c\n")
+    writeFileSync(path.join(two, "d.md"), "# D\n\nbody d\n")
     const setup = await renderViewer({ mode: "folder", root: one, config: {} }, { width: 90, height: 16 })
     await setup.renderOnce()
     await setup.renderOnce()
-    // Open a, then b through the switcher; recents should list b then a, excluding current b => a.
-    setup.mockInput.pressKey("p", { ctrl: true })
-    await setup.renderOnce()
-    await setup.mockInput.typeText("a.md")
-    await setup.renderOnce()
-    setup.mockInput.pressEnter()
-    await setup.renderOnce()
-    await setup.renderOnce()
-    setup.mockInput.pressKey("p", { ctrl: true })
-    await setup.renderOnce()
-    await setup.mockInput.typeText("b.md")
-    await setup.renderOnce()
-    setup.mockInput.pressEnter()
-    await setup.renderOnce()
-    await setup.renderOnce()
+    // Open a, then b, then c; every opened note becomes a recent.
+    for (const query of ["a", "b", "c"]) {
+      setup.mockInput.pressKey("p", { ctrl: true })
+      await setup.renderOnce()
+      await setup.mockInput.typeText(query)
+      await setup.renderOnce()
+      setup.mockInput.pressEnter()
+      await setup.renderOnce()
+      await setup.renderOnce()
+    }
+    expect(setup.captureCharFrame()).toContain("body c")
+    // The empty query lists the recents as rows, not as free text.
     setup.mockInput.pressKey("p", { ctrl: true })
     await setup.renderOnce()
     await setup.renderOnce()
     const recentsFrame = setup.captureCharFrame()
-    expect(recentsFrame).toContain("a.md")
+    expect(recentsFrame).toContain("note: b  b.md")
+    expect(recentsFrame).toContain("note: a  a.md")
+    // The current note is excluded.
+    expect(recentsFrame).not.toContain("note: c  c.md")
+    // Most recent first.
+    expect(recentsFrame.indexOf("note: b  b.md")).toBeLessThan(recentsFrame.indexOf("note: a  a.md"))
     // Switch folder: recents are cleared.
     setup.mockInput.pressEscape()
     await wait(100)
@@ -347,6 +350,57 @@ describe("quick switcher", () => {
     setup.mockInput.pressKey("p", { ctrl: true })
     await setup.renderOnce()
     expect(setup.captureCharFrame()).toContain("No recent notes")
+    await setup.dispose()
+  })
+
+  test("empty query caps the recent rows at ten", async () => {
+    const root = tempDir()
+    const names = Array.from({ length: 12 }, (_, index) => `note-${String(index).padStart(2, "0")}.md`)
+    for (const name of names) writeFileSync(path.join(root, name), `# ${name}\n\nbody ${name}\n`)
+    const setup = await renderViewer({ mode: "folder", root, config: {} }, { width: 90, height: 16 })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    // Open every note through the switcher; the rows are sorted by path.
+    for (const [index, name] of names.entries()) {
+      setup.mockInput.pressKey("p", { ctrl: true })
+      await setup.renderOnce()
+      await setup.mockInput.typeText("note-")
+      await setup.renderOnce()
+      for (let step = 0; step < index; step++) setup.mockInput.pressArrow("down")
+      setup.mockInput.pressEnter()
+      await setup.renderOnce()
+      await setup.renderOnce()
+      expect(setup.captureCharFrame()).toContain(`body ${name}`)
+    }
+    // Twelve recents, the current note excluded, are capped at ten rows.
+    setup.mockInput.pressKey("p", { ctrl: true })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    const rows = frame.split("\n").filter((line) => line.includes("note: note-"))
+    expect(rows).toHaveLength(10)
+    expect(frame).toContain("note: note-10  note-10.md")
+    expect(frame).toContain("note: note-01  note-01.md")
+    // The current note and the oldest recent are not listed.
+    expect(frame).not.toContain("note: note-11  note-11.md")
+    expect(frame).not.toContain("note: note-00  note-00.md")
+    await setup.dispose()
+  })
+
+  test("the switcher matches a note path with its Markdown extension", async () => {
+    const root = tempDir()
+    writeFileSync(path.join(root, "alpha.md"), "# Alpha\n\nalpha body\n")
+    writeFileSync(path.join(root, "beta.md"), "# Beta\n\nbeta body\n")
+    const setup = await renderViewer({ mode: "folder", root, config: {} }, { width: 90, height: 16 })
+    await setup.renderOnce()
+    await setup.renderOnce()
+    setup.mockInput.pressKey("p", { ctrl: true })
+    await setup.renderOnce()
+    await setup.mockInput.typeText("alpha.md")
+    await setup.renderOnce()
+    const frame = setup.captureCharFrame()
+    expect(frame).toContain("note: alpha  alpha.md")
+    expect(frame).not.toContain("No matches")
     await setup.dispose()
   })
 })
