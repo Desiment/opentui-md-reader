@@ -31,22 +31,26 @@ export function SidePanel(props: SidePanelProps) {
       borderColor={props.theme.border.base}
       backgroundColor={props.theme.background.base}
     >
-      <box flexDirection="row" height={1} flexShrink={0} paddingLeft={1} paddingRight={1}>
-        <text
-          fg={props.tab === "files" ? props.theme.accent : props.theme.text.muted}
-          onMouseDown={() => props.onTab("files")}
-        >
-          {props.tab === "files" ? "● Files" : "Files"}
-        </text>
-        <text fg={props.theme.text.muted}> │ </text>
-        <text
-          fg={props.tab === "outline" ? props.theme.accent : props.theme.text.muted}
-          onMouseDown={() => props.onTab("outline")}
-        >
-          {props.tab === "outline" ? "● Outline" : "Outline"}
-        </text>
+      <box flexDirection="column" flexShrink={0}>
+        <box flexDirection="row" height={1} flexShrink={0} paddingLeft={1} paddingRight={1}>
+          <text
+            fg={props.tab === "files" ? props.theme.accent : props.theme.text.muted}
+            onMouseDown={() => props.onTab("files")}
+          >
+            {props.tab === "files" ? "● Files" : "Files"}
+          </text>
+          <text fg={props.theme.text.muted}> │ </text>
+          <text
+            fg={props.tab === "outline" ? props.theme.accent : props.theme.text.muted}
+            onMouseDown={() => props.onTab("outline")}
+          >
+            {props.tab === "outline" ? "● Outline" : "Outline"}
+          </text>
+        </box>
         <Show when={props.truncated}>
-          <text fg={props.theme.text.feedback.warning}>  truncated</text>
+          <box height={1} flexShrink={0} paddingLeft={1} paddingRight={1}>
+            <text fg={props.theme.text.feedback.warning}>truncated</text>
+          </box>
         </Show>
       </box>
       <Show when={props.tab === "files"}>

@@ -101,10 +101,14 @@ sidebar while the document pane names the folder and key hints.
 
 The panel has only Files and Outline tabs. Its width clamps to
 `clamp(20, floor(cols * 0.28), 36)`. Below 60 columns it starts hidden; `Tab`
-opens it full-width and focused, and `Tab`/`Esc` returns to the document. The
-tree shows root children, collapses other directories in folder mode, expands
-ancestors in file mode, highlights the open file, and selects/expands a note's
-ancestors whenever a note is opened from anywhere.
+opens it full-width and focused, and `Tab`/`Esc` returns to the document.
+Shrinking the terminal below 60 columns closes the drawer and returns focus to
+the document, so the document never stays covered; growing the window back
+restores the docked sidebar. The tree shows root children, collapses other
+directories in folder mode, expands ancestors in file mode, highlights the open
+file, and selects/expands a note's ancestors whenever a note is opened from
+anywhere. `Right`/`Left` act on the selected row and, when nothing is selected,
+on the first visible row.
 
 The Outline tab lists only top-level Markdown heading blocks (headings inside
 quotes/lists are not entries), with plain-text labels flattened from inline

@@ -5,6 +5,14 @@ export const MAX_DISCOVERY_DEPTH = 16
 export const MAX_ENTRIES_PER_DIRECTORY = 2000
 export const MAX_DISCOVERY_FILES = 5000
 
+// User-facing notices for a discovery result. The truncated notice is shown
+// once per folder; unreadable items are aggregated into a single notice.
+export const TRUNCATED_NOTICE = "Folder listing truncated"
+
+export function unreadableNotice(count: number): string {
+  return `Skipped ${count} unreadable items`
+}
+
 export type DiscoveryNode = {
   readonly name: string
   readonly path: string

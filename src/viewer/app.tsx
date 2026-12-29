@@ -69,6 +69,7 @@ import {
   type InlineLink,
   type OutlineHeading,
 } from "./model"
+import { NARROW_SIDEBAR_COLUMNS, sidebarWidthFor } from "./sidebar"
 import {
   createExternalOpener,
   findHeadingForFragment,
@@ -79,6 +80,8 @@ import {
 import {
   discoverFolder,
   isReadableDirectory,
+  unreadableNotice,
+  TRUNCATED_NOTICE,
   type DiscoveryNode,
   type DiscoveryResult,
 } from "../files/discovery"
@@ -232,8 +235,13 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
   })
   const [expandedDirs, setExpandedDirs] = createSignal<Set<string>>(initialExpanded)
   const [treeSelected, setTreeSelected] = createSignal<string | undefined>(initialExplicit)
-  const [sidebarVisible, setSidebarVisible] = createSignal(cols() >= 60)
-  const [sidebarFocus, setSidebarFocus] = createSignal<FocusArea>(initialMode === "folder" && cols() >= 60 ? "sidebar" : "doc")
+  // `sidebarVisible` is the persisted docked-sidebar state; `drawerOpen` is the
+  // transient full-width overlay used below NARROW_SIDEBAR_COLUMNS.
+  const [sidebarVisible, setSidebarVisible] = createSignal(cols() >= NARROW_SIDEBAR_COLUMNS)
+  const [drawerOpen, setDrawerOpen] = createSignal(false)
+  const [sidebarFocus, setSidebarFocus] = createSignal<FocusArea>(
+    initialMode === "folder" && cols() >= NARROW_SIDEBAR_COLUMNS ? "sidebar" : "doc",
+  )
   const [sidebarTab, setSidebarTab] = createSignal<"files" | "outline">("files")
   const [outlineSelected, setOutlineSelected] = createSignal(-1)
   const [panelOpen, setPanelOpen] = createSignal(false)
@@ -290,6 +298,7 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
   const fileStats = new Map<string, { size: number; mtimeMs: number; ctimeMs: number }>()
   let zenSaved: {
     readonly visible: boolean
+    readonly drawer: boolean
     readonly tab: "files" | "outline"
     readonly focus: FocusArea
   } | undefined
@@ -345,7 +354,7 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
   })
 
   const showDocument = () => sourceMode() === "stdin" || notePath() !== undefined
-  const sidebarWidth = () => Math.min(36, Math.max(20, Math.floor(cols() * 0.28)))
+  const sidebarWidth = () => sidebarWidthFor(cols())
   const zenColumnWidth = () => Math.min(80, Math.max(1, cols() - 4))
   const zenLeftGutter = () => Math.floor((cols() - zenColumnWidth()) / 2)
   const statusEnabled = () => !zen() && props.config.statusline?.enabled !== false
@@ -404,7 +413,21 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
   const onResize = (width?: number, height?: number) => {
     const w = width && width > 0 ? width : renderer.terminalWidth
     const h = height && height > 0 ? height : renderer.terminalHeight
-    if (w > 0) setCols(w)
+    if (w > 0) {
+      const narrow = w < NARROW_SIDEBAR_COLUMNS
+      const wasNarrow = cols() < NARROW_SIDEBAR_COLUMNS
+      setCols(w)
+      if (narrow && !wasNarrow) {
+        // Shrinking below the docked-sidebar width must never leave the
+        // full-width drawer covering the document.
+        setDrawerOpen(false)
+        setSidebarFocus("doc")
+      } else if (!narrow && wasNarrow) {
+        // Growing back restores the docked sidebar the user had open.
+        if (drawerOpen()) setSidebarVisible(true)
+        setDrawerOpen(false)
+      }
+    }
     if (h > 0) setRows(h)
   }
   renderer.on("resize", onResize)
@@ -511,12 +534,13 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
   function focusDoc(): void {
     if (zen()) return
     setSidebarFocus("doc")
-    if (cols() < 60) setSidebarVisible(false)
+    if (cols() < NARROW_SIDEBAR_COLUMNS) setDrawerOpen(false)
   }
 
   function focusSidebar(): void {
     if (zen()) return
-    if (!sidebarVisible()) setSidebarVisible(true)
+    if (cols() < NARROW_SIDEBAR_COLUMNS) setDrawerOpen(true)
+    else setSidebarVisible(true)
     setSidebarFocus("sidebar")
   }
 
@@ -573,14 +597,26 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
 
   function rowClick(row: VisibleTreeRow): void {
     if (zen()) return
-    if (cols() < 60 && !sidebarVisible()) setSidebarVisible(true)
+    if (cols() < NARROW_SIDEBAR_COLUMNS) setDrawerOpen(true)
     setSidebarFocus("sidebar")
     setTreeSelected(row.path)
     activateTreeRow(row)
   }
 
+  // Right/Left act on the selected row; with no selection they fall back to the
+  // first visible row, the same way Enter does.
+  function resolveTreeRow(): VisibleTreeRow | undefined {
+    const rows = treeRows()
+    const selected = rows.find((entry) => entry.path === treeSelected())
+    if (selected) return selected
+    const first = rows[0]
+    if (!first) return undefined
+    setTreeSelected(first.path)
+    return first
+  }
+
   function treeKeyRight(): void {
-    const row = treeRows().find((entry) => entry.path === treeSelected())
+    const row = resolveTreeRow()
     if (!row) return
     if (row.kind === "dir") {
       setExpandedDirs((current) => {
@@ -593,7 +629,7 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
   }
 
   function treeKeyLeft(): void {
-    const row = treeRows().find((entry) => entry.path === treeSelected())
+    const row = resolveTreeRow()
     if (!row) return
     if (row.kind === "dir" && expandedDirs().has(row.path)) {
       toggleExpanded(row.path)
@@ -604,12 +640,7 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
   }
 
   function activateSelectedTreeRow(): void {
-    const rows = treeRows()
-    let row = rows.find((entry) => entry.path === treeSelected())
-    if (!row && rows.length > 0) {
-      row = rows[0]
-      setTreeSelected(row.path)
-    }
+    const row = resolveTreeRow()
     if (row) activateTreeRow(row)
   }
 
@@ -1112,11 +1143,11 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
   function notifyDiscovery(result: DiscoveryResult): void {
     if (result.truncated && !truncatedToastShown) {
       truncatedToastShown = true
-      toast("Folder listing truncated")
+      toast(TRUNCATED_NOTICE)
     }
     if (result.unreadable > 0 && !unreadableToastShown) {
       unreadableToastShown = true
-      toast(`Skipped ${result.unreadable} unreadable items`)
+      toast(unreadableNotice(result.unreadable))
     }
   }
 
@@ -1197,7 +1228,8 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
     setPathPromptOpen(false)
     setPathInput("")
     setPathError(undefined)
-    setSidebarVisible(cols() >= 60)
+    setSidebarVisible(cols() >= NARROW_SIDEBAR_COLUMNS)
+    setDrawerOpen(false)
     setSidebarFocus("doc")
     attachIndex(nextRoot, indexFilesForTree(result.tree))
     notifyDiscovery(result)
@@ -1368,6 +1400,7 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
   function enterZen(): void {
     zenSaved = {
       visible: sidebarVisible(),
+      drawer: drawerOpen(),
       tab: sidebarTab(),
       focus: sidebarFocus(),
     }
@@ -1383,8 +1416,9 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
     setZen(false)
     if (zenSaved) {
       setSidebarVisible(zenSaved.visible)
+      setDrawerOpen(zenSaved.drawer)
       setSidebarTab(zenSaved.tab)
-      setSidebarFocus(zenSaved.visible ? zenSaved.focus : "doc")
+      setSidebarFocus(zenSaved.visible || zenSaved.drawer ? zenSaved.focus : "doc")
     } else {
       setSidebarFocus("doc")
     }
@@ -1453,7 +1487,7 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
       if (key.name === "left") { treeKeyLeft(); return true }
       if (key.name === "1") { setSidebarTab("files"); return true }
       if (key.name === "2") { switchSidebarTab("outline"); return true }
-      if (key.name === "tab" || key.name === "escape") { focusDoc(); return true }
+      if (key.name === "tab" || key.name === "escape" || key.name === "esc") { focusDoc(); return true }
       return false
     }
     if (key.name === "up" || (plain && key.name === "k")) { moveOutline(-1); return true }
@@ -1461,7 +1495,7 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
     if (key.name === "return" || key.name === "enter") { activateOutline(outlineSelected()); return true }
     if (key.name === "1") { setSidebarTab("files"); return true }
     if (key.name === "2") { switchSidebarTab("outline"); return true }
-    if (key.name === "tab" || key.name === "escape") { focusDoc(); return true }
+    if (key.name === "tab" || key.name === "escape" || key.name === "esc") { focusDoc(); return true }
     if (key.name === "right" || key.name === "left") return true
     return false
   }
@@ -1797,7 +1831,7 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
     <box width="100%" height="100%" flexDirection="column" backgroundColor={theme().background.base}>
       <box position="relative" flexGrow={1} flexDirection="column">
         <box flexGrow={1} flexDirection="row">
-          <Show when={!zen() && cols() >= 60 && sidebarVisible()}>
+          <Show when={!zen() && cols() >= NARROW_SIDEBAR_COLUMNS && sidebarVisible()}>
             <SidePanel
               theme={theme()}
               width={sidebarWidth()}
@@ -1861,7 +1895,7 @@ export function StandaloneViewer(props: StandaloneViewerProps) {
             </box>
           </box>
         </box>
-        <Show when={!zen() && cols() < 60 && sidebarVisible()}>
+        <Show when={!zen() && cols() < NARROW_SIDEBAR_COLUMNS && drawerOpen()}>
           <box position="absolute" left={0} top={0} width="100%" height="100%" zIndex={30}>
             <SidePanel
               theme={theme()}
