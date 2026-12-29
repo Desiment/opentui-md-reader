@@ -2418,7 +2418,6 @@ function StandaloneViewer(props) {
   });
   const [expandedDirs, setExpandedDirs] = createSignal(initialExpanded);
   const [treeSelected, setTreeSelected] = createSignal(initialExplicit);
-  const [sidebarVisible, setSidebarVisible] = createSignal(cols() >= NARROW_SIDEBAR_COLUMNS);
   const [drawerOpen, setDrawerOpen] = createSignal(false);
   const [sidebarFocus, setSidebarFocus] = createSignal(initialMode === "folder" && cols() >= NARROW_SIDEBAR_COLUMNS ? "sidebar" : "doc");
   const [sidebarTab, setSidebarTab] = createSignal("files");
@@ -2585,13 +2584,10 @@ function StandaloneViewer(props) {
       const narrow = w < NARROW_SIDEBAR_COLUMNS;
       const wasNarrow = cols() < NARROW_SIDEBAR_COLUMNS;
       setCols(w);
-      if (narrow && !wasNarrow) {
+      if (narrow !== wasNarrow) {
         setDrawerOpen(false);
-        setSidebarFocus("doc");
-      } else if (!narrow && wasNarrow) {
-        if (drawerOpen())
-          setSidebarVisible(true);
-        setDrawerOpen(false);
+        if (narrow)
+          setSidebarFocus("doc");
       }
     }
     if (h > 0)
@@ -2717,8 +2713,6 @@ function StandaloneViewer(props) {
       return;
     if (cols() < NARROW_SIDEBAR_COLUMNS)
       setDrawerOpen(true);
-    else
-      setSidebarVisible(true);
     setSidebarFocus("sidebar");
   }
   function enteringOutline() {
@@ -3430,7 +3424,6 @@ function StandaloneViewer(props) {
     setPathPromptOpen(false);
     setPathInput("");
     setPathError(undefined);
-    setSidebarVisible(cols() >= NARROW_SIDEBAR_COLUMNS);
     setDrawerOpen(false);
     setSidebarFocus("doc");
     attachIndex(nextRoot, indexFilesForTree(result.tree));
@@ -3591,7 +3584,6 @@ function StandaloneViewer(props) {
   }
   function enterZen() {
     zenSaved = {
-      visible: sidebarVisible(),
       drawer: drawerOpen(),
       tab: sidebarTab(),
       focus: sidebarFocus()
@@ -3606,10 +3598,11 @@ function StandaloneViewer(props) {
     const anchor = readingAnchor();
     setZen(false);
     if (zenSaved) {
-      setSidebarVisible(zenSaved.visible);
-      setDrawerOpen(zenSaved.drawer);
+      const wide = cols() >= NARROW_SIDEBAR_COLUMNS;
+      setDrawerOpen(wide ? false : zenSaved.drawer);
       setSidebarTab(zenSaved.tab);
-      setSidebarFocus(zenSaved.visible || zenSaved.drawer ? zenSaved.focus : "doc");
+      const sidebarShown = wide || drawerOpen();
+      setSidebarFocus(sidebarShown ? zenSaved.focus : "doc");
     } else {
       setSidebarFocus("doc");
     }
@@ -4195,7 +4188,7 @@ function StandaloneViewer(props) {
     _$setProp7(_el$11, "flexDirection", "row");
     _$insert7(_el$11, _$createComponent6(Show6, {
       get when() {
-        return _$memo3(() => !!(!zen() && cols() >= NARROW_SIDEBAR_COLUMNS))() && sidebarVisible();
+        return _$memo3(() => !!!zen())() && cols() >= NARROW_SIDEBAR_COLUMNS;
       },
       get children() {
         return _$createComponent6(SidePanel, {
