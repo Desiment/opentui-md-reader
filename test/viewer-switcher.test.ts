@@ -97,6 +97,30 @@ describe("quick switcher search", () => {
     expect(searchSwitcher({ query: "", files: [], currentPath: null, recents: [], index: () => undefined, stdin: { headings: [], lines: [] } }).notice).toBe("No recent notes")
   })
 
+  test("note results match the relative path with or without its Markdown extension", () => {
+    const noteFiles = ["docs/beta.md", "alpha.md", "gamma.markdown"]
+    const search = (query: string) => searchSwitcher({
+      query, files: noteFiles, currentPath: null, recents: [],
+      index: () => undefined,
+    })
+    // The extension is part of the matched path.
+    expect(search("alpha.md").results.map((entry) => entry.path)).toEqual(["alpha.md"])
+    expect(search("docs/beta.md").results.map((entry) => entry.path)).toEqual(["docs/beta.md"])
+    // So is the extension-stripped path.
+    expect(search("alpha").results.map((entry) => entry.path)).toEqual(["alpha.md"])
+    expect(search("docs/beta").results.map((entry) => entry.path)).toEqual(["docs/beta.md"])
+    // Matching stays case-insensitive and literal.
+    expect(search("ALPHA.MD").results.map((entry) => entry.path)).toEqual(["alpha.md"])
+    expect(search("gamma.markdown").results.map((entry) => entry.path)).toEqual(["gamma.markdown"])
+    expect(search("gamma").results.map((entry) => entry.path)).toEqual(["gamma.markdown"])
+    // A path that only matches one of the two forms is still found exactly once.
+    expect(search("alpha.md").results).toHaveLength(1)
+    // The row keeps the stripped label and the relative path with extension.
+    expect(search("alpha.md").results[0]).toMatchObject({
+      kind: "note", label: "alpha", relativePath: "alpha.md",
+    })
+  })
+
   test("previews note heads and marked line snippets", () => {
     expect(stripMarkdownExtension("A/b.MARKDOWN")).toBe("A/b")
     const lines = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`)

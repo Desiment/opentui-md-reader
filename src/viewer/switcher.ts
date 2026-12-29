@@ -101,7 +101,8 @@ export function searchSwitcher(options: SwitcherSearchOptions): SwitcherSearchRe
     const notePaths = [...options.files].map(pathKey).sort(compareText)
     for (const relativePath of notePaths) {
       const withoutExtension = stripMarkdownExtension(relativePath)
-      if (!matches(withoutExtension)) continue
+      // A note matches on the path with or without its Markdown extension.
+      if (!matches(relativePath) && !matches(withoutExtension)) continue
       all.push({
         kind: "note",
         path: relativePath,

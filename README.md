@@ -129,11 +129,11 @@ the selected result.
   excluding the current note, at most 10. A folder switch clears recents. In
   stdin mode this shows `No recent notes`.
 - Non-empty query: case-insensitive literal substring matching (no fuzzy
-  search) over relative paths without extension (note results appear
-  immediately from tree paths), top-level heading text, and raw source lines.
-  Results group as notes, then headings, then lines; path/source order is
-  preserved within each group. At 100 results the notice asks to refine the
-  query.
+  search) over relative paths with or without their Markdown extension (note
+  results appear immediately from tree paths), top-level heading text, and raw
+  source lines. Results group as notes, then headings, then lines; path/source
+  order is preserved within each group. At 100 results the notice asks to refine
+  the query.
 
 Rows show the result type, label, relative path, and line number where
 relevant. The preview shows the first 20 lines/2000 characters for notes, or
