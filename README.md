@@ -1,7 +1,7 @@
 # OpenTUI Markdown Reader
 
 `opentui-markdown-reader` is the standalone terminal Markdown reader and `otmd`
-CLI built on [`opentui-markdown-render`](https://github.com/Desiment/opentui-markdown-render). The renderer
+CLI built on [`opentui-markdown-render`](https://github.com/Desiment/opentui-md-render). The renderer
 package owns Markdown parsing, layout, themes, find scanning, and terminal
 rendering; this package owns the folder browser, viewport shell, overlays,
 runtime settings, clipboard copying, live reload, and command-line entrypoint.
@@ -277,8 +277,8 @@ highlight) are passed through to the renderer; existing runtime settings for
 frame, tables, and class layout remain available in the `c` panel.
 
 See the renderer package documentation for the configuration and theme schema:
-[`opentui-markdown-render` configuration](https://github.com/Desiment/opentui-markdown-render/blob/main/docs/CONFIGURATION.md)
-and [API reference](https://github.com/Desiment/opentui-markdown-render/blob/main/docs/api.md).
+[`opentui-markdown-render` configuration](https://github.com/Desiment/opentui-md-render/blob/main/docs/CONFIGURATION.md)
+and [API reference](https://github.com/Desiment/opentui-md-render/blob/main/docs/api.md).
 
 ## Limitations and non-goals
 
