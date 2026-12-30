@@ -4,6 +4,14 @@
   "description": "Terminal Markdown viewer and otmd CLI built on opentui-markdown-render",
   "type": "module",
   "license": "MIT",
+  "homepage": "https://github.com/Desiment/opentui-md-reader",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Desiment/opentui-md-reader.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Desiment/opentui-md-reader/issues"
+  },
   "bin": {
     "otmd": "bin/otmd.ts"
   },
